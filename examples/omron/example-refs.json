@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "canonical_root": "../../../multi-plc-agent/examples/omron",
+  "examples": [
+    {
+      "example_id": "01-cp1h-x40dt-d",
+      "manifest": "01-cp1h-x40dt-d/manifest.json",
+      "manifest_sha256": "9caf8fefc59917747d2f4f811be0fab8f99bf9601eccbd5b59d75b0d637dcffa",
+      "source_refs": [
+        "omron-w450",
+        "omron-w451",
+        "omron-w474"
+      ]
+    },
+    {
+      "example_id": "02-cp1h-xa40dt-d",
+      "manifest": "02-cp1h-xa40dt-d/manifest.json",
+      "manifest_sha256": "d7609c290b7c8fc06c7ab154acd345987ea8786c4a0e52748e4b690f041db1d7",
+      "source_refs": [
+        "omron-w450",
+        "omron-w451",
+        "omron-w474"
+      ]
+    },
+    {
+      "example_id": "03-cp1h-xa-analog",
+      "manifest": "03-cp1h-xa-analog/manifest.json",
+      "manifest_sha256": "ff3ce778a5f8cf2d0c97dbd17f138c7eb9f526d9fd2c7c3952df5ddc5ebdfc9d",
+      "source_refs": [
+        "omron-w450",
+        "omron-w451",
+        "omron-w474"
+      ]
+    },
+    {
+      "example_id": "04-analog-scaling",
+      "manifest": "04-analog-scaling/manifest.json",
+      "manifest_sha256": "7dac8856189f0d8d8e0d65bcaabc5b59b98e96883316cfa190751ae0948e8cc0",
+      "source_refs": [
+        "omron-w450",
+        "omron-w451",
+        "omron-w474"
+      ]
+    },
+    {
+      "example_id": "05-cp1h-xy-md02",
+      "manifest": "05-cp1h-xy-md02/manifest.json",
+      "manifest_sha256": "0d83e8ea83d96aa6539a057df8fa8a73b666a94c9f69c2f27d7f9f8981f521a4",
+      "source_refs": [
+        "omron-w450",
+        "omron-w451",
+        "omron-w474",
+        "xy-md02-distributor"
+      ]
+    },
+    {
+      "example_id": "06-cp2e-n30dt-d-xy-md02",
+      "manifest": "06-cp2e-n30dt-d-xy-md02/manifest.json",
+      "manifest_sha256": "5bbc1af0fb7fb545e4d20f8938572dcb5abe6deb6d31a0c986ad25f69c33773e",
+      "source_refs": [
+        "omron-w613",
+        "omron-w614",
+        "omron-w483",
+        "xy-md02-distributor"
+      ]
+    },
+    {
+      "example_id": "07-cp1h-x40dt-d-traffic-light",
+      "manifest": "07-cp1h-x40dt-d-traffic-light/manifest.json",
+      "manifest_sha256": "a989a6a11c764a5d0aff23b34d03dee4606b68d0bb166572ee38762cfa3da500",
+      "source_refs": [
+        "omron-w450",
+        "omron-w451"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "source": "multi-plc-agent/examples/omron/cp2e-e20dr-a-six-lamps-ping-pong/program.json",
+  "program_sha256": "9c6c20bee48e99c66b55a4ae508de49e7dd98eb062bf127d5fbc0ca3cfb3d544",
+  "origin": "Python scan model, 701 scans at 100 ms; transitions normalized to one-second display ticks, plus two further dark samples. Not a simulator capture.",
+  "samples": [
+    0, 1,
+    2, 4, 8, 16, 32, 16, 8, 4, 2, 1,
+    2, 4, 8, 16, 32, 16, 8, 4, 2, 1,
+    2, 4, 8, 16, 32, 16, 8, 4, 2, 1,
+    2, 4, 8, 16, 32, 16, 8, 4, 2, 1,
+    2, 4, 8, 16, 32, 16, 8, 4, 2, 1,
+    0, 0, 0
+  ]
+}

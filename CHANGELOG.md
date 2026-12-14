@@ -1,0 +1,39 @@
+# Changelog
+
+All notable changes to this project. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Nothing has been released yet; everything below is unreleased. Entries for the research and Haiwell work keep their original Indonesian wording.
+
+## [Unreleased]
+
+### Added
+- Separate attended Weintek writer for cMT3071 projects, object edits on disposable copies, offline simulation and a four-window tank example. The default MCP remains read-only.
+- Per-process engineering exits, verified editor → viewer → runtime ownership, bounded shutdown waits and separate runtime diagnostics.
+- Contributor sign-off, issue forms, security guidance and Windows-only Weintek dependencies.
+- Riset awal Haiwell SCADA dengan sumber resmi dan pemeriksaan instalasi lokal.
+- Spesifikasi serta rencana test conveyor native, disetujui pengguna.
+- Runner PowerShell read-only sekali jalan (`tools/haiwell/Inspect-HaiwellEditor.ps1`) yang menolak target non-Haiwell, PID stale, dan privilege mismatch. Tidak self-elevate atau membuka bridge. Dua regression test menjalankan penolakan target nyata; smoke pada editor aktual menolak privilege mismatch dengan exit 2.
+- Jalur A (impor XML) dipilih pengguna. Format `.hwExport` dipetakan dari 80 file vendor dan metadata assembly (`HwExportModel`, versi 3).
+- `conveyor.task.js` (state machine task 100 ms) dengan 9 test Node yang menjalankan teks script yang sama; 4 mutasi tertangkap.
+- `tags.csv` berisi 13 tag internal.
+- `tools/haiwell/hwexport.py`, pembaca `.hwExport` read-only, dengan 4 test pada file vendor nyata.
+- Pemeriksaan keamanan `vaveinn/TIA-HMI-MCP` (SkillSpector 27/100 MEDIUM; tidak berlisensi, jadi hanya polanya yang diambil).
+- Paket `hmi_agent`: model layar netral, checker layout (9 aturan, tiap temuan membawa `fix`), render wireframe PNG/SVG, dan server MCP stdio read-only tanpa dependensi.
+- Adapter Haiwell `.hwExport` (termasuk grup `Grp_*` dan latar transparan) dan Omron NB-Designer `.nbp`/`.whe`. Kinco `.dpj`, Delta `.dpa`, dan Mitsubishi `.GTX` ditolak dengan alasan.
+- 34 test Python (adapter pada file vendor asli, server lewat JSON-RPC stdio) dan smoke MCP pada 3 proyek nyata.
+- Shared conveyor signal map `examples/conveyor/signals.csv`: each signal of the multi-plc-agent conveyor demo with its Haiwell HMI tag and the address or symbol in 8 of the 9 PLC tools (GX Works2 has no text source). `examples/conveyor/SOURCES.md` names the file and line behind each cell; `tests/test_signals.py` checks the map against `tags.csv`. Explained in `docs/conveyor-signals.md` and `docs/conveyor-signals.id.md`.
+- `pyproject.toml` for the package `multi-hmi-agent` with the console script `multi-hmi-agent` and the optional extra `render` (Pillow). Python 3.10+, no required dependencies.
+- `LICENSE` (Apache-2.0) and `NOTICE` (credit for the ideas taken from vaveinn/TIA-HMI-MCP, trademarks, safety).
+- English `README.md` as default with the Indonesian text in `README.id.md`, both with a Related section pointing to multi-plc-agent.
+- `ROADMAP.md`.
+- CI checks core MCP on Python 3.10, runs both suites on Ubuntu and Windows with Python 3.11 and 3.13, and scans history with Gitleaks. The graphics extra requires Python 3.11+ and Pillow 13+.
+
+### Changed
+- Analisis ulang: manifest editor meminta `requireAdministrator`; inilah penyebab High integrity. Tidak ada jalur medium resmi.
+- Generator `.hwExport` ditunda sampai ada ekspor seed dari editor; prosedur di `docs/operations/haiwell-path-a-import.md`.
+- The package version has a single source, `hmi_agent.__version__`; the MCP `serverInfo` and the package metadata read it.
+- The PowerShell runner tests are skipped when Windows PowerShell is not available (Linux CI).
+- Updated all seven read-only Omron references to the public `examples/omron` catalog.
+
+### Known issues
+- A complete simulation can still return editor 10, viewer 0 and runtime 62097. This is a warning, not a clean shutdown. Intermittent engineering crashes remain failures.
+- Probe aktual menemukan runner Medium dan editor High integrity; native write dihentikan.
+- Proyek test native, compile dan runtime simulation di editor Haiwell belum tersedia; menunggu ekspor seed `Haiwell_Conveyor_Seed` dari pengguna.

@@ -1,0 +1,14 @@
+signal,direction,type,hmi_tag,mitsubishi_gx2,siemens_tia,omron_cx,omron_sysmac,codesys,schneider_m221,delta_wplsoft,outseal,haiwell_plc
+start,in,BOOL,StartCmd,,Conv_Start,0.00,StartPB,%IX0.0,%I0.0,X0,S.1,
+stop,in,BOOL,StopCmd,,Conv_Stop,0.01,StopPB,%IX0.1,%I0.1,X1,S.2,
+estop,in,BOOL,EStopActive,,Conv_EStop,0.02,EStop,%IX0.2,%I0.2,X2,S.3,
+product_sensor,in,BOOL,ProductPulse,,Conv_Product,0.03,ProductSensor,%IX0.3,%I0.3,X3,S.4,X3
+count_reset,in,BOOL,ResetCmd,,Conv_Reset,0.04,CountReset,%IX0.4,%I0.4,X4,S.5,X4
+motor,out,BOOL,MotorOn,,Conv_Motor,100.00,Motor,%QX0.0,%Q0.0,Y0,R.1,Y0
+horn,out,BOOL,HornOn,,Conv_Horn,100.01,Horn,%QX0.1,%Q0.1,Y1,R.2,
+batch_lamp,out,BOOL,,,,100.02,BatchDone,%QX0.2,%Q0.2,Y2,R.3,Y2
+batch_done,internal,BOOL,,,Conv_BatchDone,C001,Batch.Q,Batch.Q,%C0.D,C0,C.1.DN,
+run_request,internal,BOOL,,,Conv_RunReq,W0.00,Run,RunReq,%M0,M0,B.1,
+start_delay,internal,TIMER,PrestartElapsed,,DB_ConvTiming.tDelay,T000,StartDelay,StartDelay,%TM0,T0,T.1,
+batch_counter,internal,COUNTER,ProductCount,,DB_ConvTiming.cBatch,C001,Batch,Batch,%C0,C0,C.1,C0
+batch_target,internal,INT,BatchTarget,,,,,,,,,

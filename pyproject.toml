@@ -1,0 +1,31 @@
+[project]
+name = "multi-hmi-agent"
+dynamic = ["version"]
+description = "MCP tools for offline HMI engineering: inspect Haiwell and Omron screens, and build and simulate Weintek projects."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.10"
+authors = [{ name = "Wayan Dadang" }]
+dependencies = []
+
+[project.optional-dependencies]
+render = ["Pillow>=13.0.0"]
+weintek = ["pywinauto==0.6.9; sys_platform == 'win32'", "pywin32; sys_platform == 'win32'"]
+
+[project.urls]
+Repository = "https://github.com/Wayan123/multi-hmi-agent"
+Issues = "https://github.com/Wayan123/multi-hmi-agent/issues"
+
+[project.scripts]
+multi-hmi-agent = "hmi_agent.server:main"
+weintek-writer = "hmi_agent.weintek_writer:main"
+
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["hmi_agent", "hmi_agent.backends"]
+
+[tool.setuptools.dynamic]
+version = { attr = "hmi_agent.__version__" }

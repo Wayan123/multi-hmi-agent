@@ -1,0 +1,15 @@
+name: Feature request
+description: Propose an offline engineering capability
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Workflow, editor version and target model
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: Expected result and how to verify it without a live device
+    validations:
+      required: true

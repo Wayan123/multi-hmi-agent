@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "bindings": [
+    {
+      "example_id": "01-cp1h-x40dt-d",
+      "variant": "CP1H-X40DT-D",
+      "signals": [
+        {"signal_id": "start_pb", "hmi_tag": "Omron.DigitalX.StartPB", "access": "read"},
+        {"signal_id": "stop_ok", "hmi_tag": "Omron.DigitalX.StopOK", "access": "read"},
+        {"signal_id": "permissive_ok", "hmi_tag": "Omron.DigitalX.PermissiveOK", "access": "read"},
+        {"signal_id": "run_request", "hmi_tag": "Omron.DigitalX.RunRequest", "access": "read"},
+        {"signal_id": "motor", "hmi_tag": "Omron.DigitalX.Motor", "access": "read"},
+        {"signal_id": "horn", "hmi_tag": "Omron.DigitalX.Horn", "access": "read"}
+      ]
+    },
+    {
+      "example_id": "02-cp1h-xa40dt-d",
+      "variant": "CP1H-XA40DT-D",
+      "signals": [
+        {"signal_id": "start_pb", "hmi_tag": "Omron.DigitalXA.StartPB", "access": "read"},
+        {"signal_id": "stop_ok", "hmi_tag": "Omron.DigitalXA.StopOK", "access": "read"},
+        {"signal_id": "permissive_ok", "hmi_tag": "Omron.DigitalXA.PermissiveOK", "access": "read"},
+        {"signal_id": "run_request", "hmi_tag": "Omron.DigitalXA.RunRequest", "access": "read"},
+        {"signal_id": "motor", "hmi_tag": "Omron.DigitalXA.Motor", "access": "read"},
+        {"signal_id": "horn", "hmi_tag": "Omron.DigitalXA.Horn", "access": "read"}
+      ]
+    },
+    {
+      "example_id": "03-cp1h-xa-analog",
+      "variant": "CP1H-XA40DT-D",
+      "signals": [
+        {"signal_id": "analog_input_0", "hmi_tag": "Omron.AnalogXA.Input0", "access": "read"},
+        {"signal_id": "analog_input_1", "hmi_tag": "Omron.AnalogXA.Input1", "access": "read"},
+        {"signal_id": "analog_input_2", "hmi_tag": "Omron.AnalogXA.Input2", "access": "read"},
+        {"signal_id": "analog_input_3", "hmi_tag": "Omron.AnalogXA.Input3", "access": "read"},
+        {"signal_id": "analog_valid_0", "hmi_tag": "Omron.AnalogXA.Valid0", "access": "read"},
+        {"signal_id": "analog_valid_1", "hmi_tag": "Omron.AnalogXA.Valid1", "access": "read"},
+        {"signal_id": "analog_valid_2", "hmi_tag": "Omron.AnalogXA.Valid2", "access": "read"},
+        {"signal_id": "analog_valid_3", "hmi_tag": "Omron.AnalogXA.Valid3", "access": "read"},
+        {"signal_id": "analog_output_0", "hmi_tag": "Omron.AnalogXA.Output0", "access": "read"},
+        {"signal_id": "analog_output_1", "hmi_tag": "Omron.AnalogXA.Output1", "access": "read"}
+      ]
+    },
+    {
+      "example_id": "04-analog-scaling",
+      "variant": "CP1H-XA40DT-D",
+      "signals": [
+        {"signal_id": "analog_input_0", "hmi_tag": "Omron.ScalingXA.Input0", "access": "read"},
+        {"signal_id": "analog_valid_0", "hmi_tag": "Omron.ScalingXA.AnalogValid0", "access": "read"},
+        {"signal_id": "scaled_input", "hmi_tag": "Omron.ScalingXA.ScaledInput", "access": "read"},
+        {"signal_id": "scaled_valid", "hmi_tag": "Omron.ScalingXA.ScaledValid", "access": "read"},
+        {"signal_id": "output_command", "hmi_tag": "Omron.ScalingXA.OutputCommand", "access": "read"},
+        {"signal_id": "output_command_clamped", "hmi_tag": "Omron.ScalingXA.OutputCommandClamped", "access": "read"},
+        {"signal_id": "analog_output_0", "hmi_tag": "Omron.ScalingXA.Output0", "access": "read"},
+        {"signal_id": "analog_output_1", "hmi_tag": "Omron.ScalingXA.Output1", "access": "read"},
+        {"signal_id": "output_valid", "hmi_tag": "Omron.ScalingXA.OutputValid", "access": "read"}
+      ]
+    },
+    {
+      "example_id": "05-cp1h-xy-md02",
+      "variant": "CP1H-X40DT-D",
+      "signals": [
+        {"signal_id": "temperature", "hmi_tag": "Omron.XYMD02X.Temperature", "access": "read"},
+        {"signal_id": "humidity", "hmi_tag": "Omron.XYMD02X.Humidity", "access": "read"},
+        {"signal_id": "data_valid", "hmi_tag": "Omron.XYMD02X.DataValid", "access": "read"},
+        {"signal_id": "comm_error", "hmi_tag": "Omron.XYMD02X.CommError", "access": "read"}
+      ]
+    },
+    {
+      "example_id": "05-cp1h-xy-md02",
+      "variant": "CP1H-XA40DT-D",
+      "signals": [
+        {"signal_id": "temperature", "hmi_tag": "Omron.XYMD02XA.Temperature", "access": "read"},
+        {"signal_id": "humidity", "hmi_tag": "Omron.XYMD02XA.Humidity", "access": "read"},
+        {"signal_id": "data_valid", "hmi_tag": "Omron.XYMD02XA.DataValid", "access": "read"},
+        {"signal_id": "comm_error", "hmi_tag": "Omron.XYMD02XA.CommError", "access": "read"}
+      ]
+    },
+    {
+      "example_id": "06-cp2e-n30dt-d-xy-md02",
+      "variant": "CP2E-N30DT-D",
+      "signals": [
+        {"signal_id": "temperature", "hmi_tag": "Omron.XYMD02N30.Temperature", "access": "read"},
+        {"signal_id": "humidity", "hmi_tag": "Omron.XYMD02N30.Humidity", "access": "read"},
+        {"signal_id": "data_valid", "hmi_tag": "Omron.XYMD02N30.DataValid", "access": "read"},
+        {"signal_id": "comm_error", "hmi_tag": "Omron.XYMD02N30.CommError", "access": "read"}
+      ]
+    },
+    {
+      "example_id": "07-cp1h-x40dt-d-traffic-light",
+      "variant": "CP1H-X40DT-D",
+      "signals": [
+        {"signal_id": "north_red", "hmi_tag": "Omron.Traffic.NorthRed", "access": "read"},
+        {"signal_id": "north_yellow", "hmi_tag": "Omron.Traffic.NorthYellow", "access": "read"},
+        {"signal_id": "north_green", "hmi_tag": "Omron.Traffic.NorthGreen", "access": "read"},
+        {"signal_id": "south_red", "hmi_tag": "Omron.Traffic.SouthRed", "access": "read"},
+        {"signal_id": "south_yellow", "hmi_tag": "Omron.Traffic.SouthYellow", "access": "read"},
+        {"signal_id": "south_green", "hmi_tag": "Omron.Traffic.SouthGreen", "access": "read"},
+        {"signal_id": "east_red", "hmi_tag": "Omron.Traffic.EastRed", "access": "read"},
+        {"signal_id": "east_yellow", "hmi_tag": "Omron.Traffic.EastYellow", "access": "read"},
+        {"signal_id": "east_green", "hmi_tag": "Omron.Traffic.EastGreen", "access": "read"},
+        {"signal_id": "west_red", "hmi_tag": "Omron.Traffic.WestRed", "access": "read"},
+        {"signal_id": "west_yellow", "hmi_tag": "Omron.Traffic.WestYellow", "access": "read"},
+        {"signal_id": "west_green", "hmi_tag": "Omron.Traffic.WestGreen", "access": "read"},
+        {"signal_id": "ped_red", "hmi_tag": "Omron.Traffic.PedRed", "access": "read"},
+        {"signal_id": "ped_green", "hmi_tag": "Omron.Traffic.PedGreen", "access": "read"},
+        {"signal_id": "phase", "hmi_tag": "Omron.Traffic.Phase", "access": "read"}
+      ]
+    }
+  ]
+}

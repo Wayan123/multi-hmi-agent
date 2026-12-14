@@ -1,0 +1,24 @@
+name: Bug report
+description: Report a reproducible offline problem
+body:
+  - type: markdown
+    attributes:
+      value: Do not share credentials, workstation paths, customer files or security details. See SECURITY.md.
+  - type: input
+    id: environment
+    attributes:
+      label: OS, Python, editor build, language, model and display scale
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Reproduction using synthetic data
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual results, failed stage and exit codes
+    validations:
+      required: true

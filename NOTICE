@@ -1,0 +1,57 @@
+multi-hmi-agent
+Copyright 2026 Wayan Dadang and multi-hmi-agent contributors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+What this repository contains
+-----------------------------
+- The read-only MCP server, separate offline Weintek writer and adapters in
+  hmi_agent/, inspection and verification tools, skills and training examples.
+  These are original contributions.
+- Short technical facts needed for interoperability (file-format element and
+  attribute names, menu names). No vendor manuals, help files, libraries,
+  DLLs, installers or sample projects are included or redistributed. Tests
+  that read vendor sample files read them from the user's own installation
+  and are skipped when it is absent.
+
+Ideas borrowed, code rewritten
+------------------------------
+The layout-check and PNG-render approach (read screens into a neutral model,
+check it offline with a fix per finding, render a wireframe because the editor
+cannot be screenshotted) was adapted from vaveinn/TIA-HMI-MCP
+https://github.com/vaveinn/TIA-HMI-MCP (commit 051f9f3, checked 2026-10-28).
+That repository published no license, so no code was copied; everything in
+hmi_agent/ was written from scratch. See docs/operations/hmi-agent-multibrand.md
+and outputs/security-review-tia-hmi-mcp.md.
+
+Sibling project
+---------------
+multi-plc-agent, Apache-2.0, https://github.com/Wayan123/multi-plc-agent
+Both projects use the same conveyor test case (examples/conveyor/).
+
+Vendor software
+---------------
+Reading a project requires the user's own, properly licensed vendor software
+or files exported from it. This project grants no rights to any vendor
+software, library, file format or documentation.
+
+Trademarks
+----------
+Haiwell and Haiwell SCADA are trademarks of Xiamen Haiwell Technology Co., Ltd.
+NB-Designer, CX-Designer, CX-Programmer, Sysmac and SYSMAC are trademarks of
+OMRON Corporation. WinCC, TIA Portal and SIMATIC are trademarks of Siemens AG.
+GT Designer3, GX Works2 and MELSOFT are trademarks of Mitsubishi Electric
+Corporation. DOPSoft and WPLSoft are trademarks of Delta Electronics, Inc.
+Kinco and DTools are trademarks of Kinco Electric (Shenzhen) Ltd. CODESYS is a
+trademark of CODESYS GmbH. EcoStruxure and Machine Expert are trademarks of
+Schneider Electric. Outseal is a trademark of its owner. Other names may be
+trademarks of their respective owners. They are used only to identify the
+software this project works with. This project is not affiliated with,
+endorsed or sponsored by any of these companies.
+
+No warranty, safety
+-------------------
+As stated in the Apache License, the software is provided "AS IS", without
+warranties or conditions of any kind. The conveyor example is a simulation.
+An E-stop shown on an HMI is a status display only; emergency stop and other
+safety functions belong in certified safety hardware.

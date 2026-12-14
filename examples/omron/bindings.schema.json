@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Binding HMI baca-saja untuk tujuh contoh Omron",
+  "description": "Kontrak lokal; alamat, tipe, satuan, dan kelayakan akses harus di-resolve dari signals.csv kanonis melalui checker sinkronisasi.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "bindings"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "bindings": {
+      "type": "array",
+      "minItems": 8,
+      "maxItems": 8,
+      "items": {"$ref": "#/$defs/binding"},
+      "allOf": [
+        {"contains": {"$ref": "#/$defs/digital_x"}, "minContains": 1, "maxContains": 1},
+        {"contains": {"$ref": "#/$defs/digital_xa"}, "minContains": 1, "maxContains": 1},
+        {"contains": {"$ref": "#/$defs/analog_xa"}, "minContains": 1, "maxContains": 1},
+        {"contains": {"$ref": "#/$defs/scaling_xa"}, "minContains": 1, "maxContains": 1},
+        {"contains": {"$ref": "#/$defs/modbus_x"}, "minContains": 1, "maxContains": 1},
+        {"contains": {"$ref": "#/$defs/modbus_xa"}, "minContains": 1, "maxContains": 1},
+        {"contains": {"$ref": "#/$defs/modbus_cp2e"}, "minContains": 1, "maxContains": 1},
+        {"contains": {"$ref": "#/$defs/traffic_x"}, "minContains": 1, "maxContains": 1}
+      ]
+    }
+  },
+  "$defs": {
+    "signal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["signal_id", "hmi_tag", "access"],
+      "properties": {
+        "signal_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+        "hmi_tag": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$"},
+        "access": {"const": "read"}
+      }
+    },
+    "binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["example_id", "variant", "signals"],
+      "properties": {
+        "example_id": {"type": "string"},
+        "variant": {"type": "string"},
+        "signals": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/signal"}
+        }
+      },
+      "oneOf": [
+        {"$ref": "#/$defs/digital_x"},
+        {"$ref": "#/$defs/digital_xa"},
+        {"$ref": "#/$defs/analog_xa"},
+        {"$ref": "#/$defs/scaling_xa"},
+        {"$ref": "#/$defs/modbus_x"},
+        {"$ref": "#/$defs/modbus_xa"},
+        {"$ref": "#/$defs/modbus_cp2e"},
+        {"$ref": "#/$defs/traffic_x"}
+      ]
+    },
+    "digital_x": {
+      "type": "object",
+      "required": ["example_id", "variant"],
+      "properties": {
+        "example_id": {"const": "01-cp1h-x40dt-d"},
+        "variant": {"const": "CP1H-X40DT-D"}
+      }
+    },
+    "digital_xa": {
+      "type": "object",
+      "required": ["example_id", "variant"],
+      "properties": {
+        "example_id": {"const": "02-cp1h-xa40dt-d"},
+        "variant": {"const": "CP1H-XA40DT-D"}
+      }
+    },
+    "analog_xa": {
+      "type": "object",
+      "required": ["example_id", "variant"],
+      "properties": {
+        "example_id": {"const": "03-cp1h-xa-analog"},
+        "variant": {"const": "CP1H-XA40DT-D"}
+      }
+    },
+    "scaling_xa": {
+      "type": "object",
+      "required": ["example_id", "variant"],
+      "properties": {
+        "example_id": {"const": "04-analog-scaling"},
+        "variant": {"const": "CP1H-XA40DT-D"}
+      }
+    },
+    "modbus_x": {
+      "type": "object",
+      "required": ["example_id", "variant"],
+      "properties": {
+        "example_id": {"const": "05-cp1h-xy-md02"},
+        "variant": {"const": "CP1H-X40DT-D"}
+      }
+    },
+    "modbus_xa": {
+      "type": "object",
+      "required": ["example_id", "variant"],
+      "properties": {
+        "example_id": {"const": "05-cp1h-xy-md02"},
+        "variant": {"const": "CP1H-XA40DT-D"}
+      }
+    },
+    "modbus_cp2e": {
+      "type": "object",
+      "required": ["example_id", "variant"],
+      "properties": {
+        "example_id": {"const": "06-cp2e-n30dt-d-xy-md02"},
+        "variant": {"const": "CP2E-N30DT-D"}
+      }
+    },
+    "traffic_x": {
+      "type": "object",
+      "required": ["example_id", "variant"],
+      "properties": {
+        "example_id": {"const": "07-cp1h-x40dt-d-traffic-light"},
+        "variant": {"const": "CP1H-X40DT-D"}
+      }
+    }
+  }
+}

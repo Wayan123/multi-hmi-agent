@@ -1,0 +1,14 @@
+Name,DataType,InitValue,MinValue,MaxValue,Memo
+StartCmd,BOOL,0,,,Tombol Start (event; dikonsumsi task)
+StopCmd,BOOL,0,,,Tombol Stop (event)
+ResetCmd,BOOL,0,,,Tombol Reset Batch (event)
+ProductPulse,BOOL,0,,,Tombol Tambah Produk (event simulasi)
+EStopActive,BOOL,0,,,Simulasi status E-stop - BUKAN fungsi keselamatan
+HornOn,BOOL,0,,,Indikator horn prastart
+MotorOn,BOOL,0,,,Indikator motor running
+InputLock,BOOL,0,,,1 = input target dikunci (bukan Idle)
+State,SHORT,0,0,4,0 Idle 1 Prastart 2 Running 3 Complete 4 EStop
+ProductCount,SHORT,0,0,1000,Jumlah produk batch
+BatchTarget,SHORT,10,1,1000,Input target batch (editable hanya Idle)
+TargetAccepted,SHORT,10,1,1000,Target yang dipakai task
+PrestartElapsed,SHORT,0,0,3000,Waktu prastart dalam ms
