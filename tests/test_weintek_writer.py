@@ -58,14 +58,16 @@ class WriterTests(unittest.TestCase):
             self.assertFalse(list(Path(root).iterdir()))
 
     def test_wrong_pin_spends_authority_without_copying(self):
-        with tempfile.TemporaryDirectory() as root:
-            path = Path(root) / 'SixLamp.cmtp'
+        with tempfile.TemporaryDirectory() as tmp:
+            # Windows may supply TEMP using a short path that fails the workspace guard.
+            root = Path(tmp).resolve(strict=True)
+            path = root / 'SixLamp.cmtp'
             path.write_bytes(b'wrong')
-            _, listing, _, first, second = session('--allow-write', '--root', root, '--template', str(path))
+            _, listing, _, first, second = session('--allow-write', '--root', str(root), '--template', str(path))
             self.assertFalse(listing['result']['tools'][1]['annotations']['readOnlyHint'])
             self.assertIn('fingerprint', first['result']['structuredContent']['error'])
             self.assertIn('spent', second['result']['structuredContent']['error'])
-            self.assertEqual(list(Path(root).iterdir()), [path])
+            self.assertEqual(list(root.iterdir()), [path])
 
     def test_rejects_injection_and_out_of_range(self):
         for key, values in [('path', ['x']), ('macro', ['x']), ('lb_start', [99, 501, 110.0]),
