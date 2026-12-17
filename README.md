@@ -12,6 +12,8 @@ Inspect HMI screens through the Model Context Protocol (MCP), or use a separate 
 
 Kinco, Delta DOPSoft and Mitsubishi GT Designer3 formats are not supported. This is pre-release software. A working simulation is not proof of safe machine behavior.
 
+**Omron + Weintek:** [Preview the CP2E six-lamp replay](docs/operations/weintek-offline.md#cp2e-six-lamp-replay) from a local PLC example. Check the archived viewer trace against the ladder model without opening the editor. These indicators display simulated commands, not physical feedback.
+
 ## Quick start
 
 From this checkout with Python 3.10+, start **one** stdio server per MCP client entry. Set the working directory to the checkout root. No package installation is needed to inspect the tool list or preview the tank project.

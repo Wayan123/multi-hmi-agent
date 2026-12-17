@@ -6,7 +6,10 @@ import json
 from pathlib import Path
 
 from hmi_agent.weintek import MACRO, check_trace, inspect_lamps
+from hmi_agent.weintek_cp2e import compare_viewer, read_contract
 from hmi_agent.weintek_panel import transitions
+
+REFERENCE_RECEIPT = 'f655bac02eade0918967f33fed2ddf663c4225b5883cab6db3d5f7a59f192e41'
 
 
 def sample_trace(raw):
@@ -32,14 +35,25 @@ def digest(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('folder', type=Path)
-    folder = parser.parse_args().folder
+    parser.add_argument('--cp2e-source', type=Path, help='Compare the reviewed SixLamp archive to the CP2E example')
+    args = parser.parse_args()
+    folder = args.folder
     try:
-        receipt = json.loads((folder / 'evidence.json').read_text(encoding='utf-8'))
+        raw = (folder / 'evidence.json').read_bytes()
+        if args.cp2e_source and hashlib.sha256(raw).hexdigest() != REFERENCE_RECEIPT:
+            raise ValueError('Unreviewed reference simulator receipt')
+        receipt = json.loads(raw)
         for name in ('SixLamp.cmtp', 'SixLamp.cxob'):
             if digest(folder / name) != receipt['sha256'][name]:
                 raise ValueError(f'{name} differs from the archived build')
         if (folder / 'LampCycle.txt').read_text(encoding='utf-8').strip() != MACRO:
             raise ValueError('Macro differs from the trainer source')
+        if args.cp2e_source:
+            source = read_contract(args.cp2e_source)
+            result = compare_viewer(source['model_masks'], receipt['lamps'], receipt['time_mask'])
+            print(json.dumps({'cp2e': source, 'trace': result, 'evidence': 'archived_offline_simulation',
+                              'receipt_sha256': REFERENCE_RECEIPT, 'autosave': receipt['autosave']}))
+            return 0
         observations = sample_trace(receipt['time_mask'])
         report = {'bindings': inspect_lamps(receipt['lamps']), 'trace': check_trace(observations)}
         print(json.dumps(report))

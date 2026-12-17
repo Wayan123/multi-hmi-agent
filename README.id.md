@@ -12,6 +12,8 @@ Periksa layar HMI lewat Model Context Protocol (MCP), atau gunakan program Windo
 
 Format Kinco, Delta DOPSoft dan Mitsubishi GT Designer3 belum didukung. Proyek ini belum dirilis. Simulasi yang berhasil bukan bukti bahwa mesin aman dijalankan.
 
+**Omron + Weintek:** [Pratinjau enam lampu CP2E](docs/operations/weintek-offline.md#cp2e-six-lamp-replay) memakai contoh PLC lokal. Bandingkan arsip pengamatan simulator dengan model ladder tanpa membuka editor. Indikator ini menampilkan simulasi perintah keluaran, bukan umpan balik fisik.
+
 ## Mulai menggunakan MCP
 
 Gunakan Python 3.10+ dari direktori utama proyek. Daftarkan **satu** perintah per server stdio di klien MCP. Daftar tool dan pratinjau tangki bisa digunakan tanpa memasang paket dari direktori sumber.

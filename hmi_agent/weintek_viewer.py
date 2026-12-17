@@ -16,6 +16,7 @@ import win32ts
 import win32ui
 
 from .weintek_editor import EXE, USER, editors, input_stamp, medium, normal_desktop, require, unique
+from .weintek_cp2e import compare_viewer
 from .weintek_panel import simulation_status, verify_trace
 from .weintek_process import verify_process
 
@@ -395,8 +396,13 @@ def simulate(editor, project, wanted, receipt):
             with (folder / 'time_mask.json').open('x', encoding='utf-8') as f:
                 json.dump(trace, f)
     if offsets:
-        result.update(verify_trace(trace, wanted['period_ms'], wanted['trips']))
-        result['controls'] = interaction.manual(wanted)
+        if 'cp2e' in receipt:
+            lamps = [{'type': 'Bit Lamp', 'device': 'Local HMI', 'address': row['address']}
+                     for row in receipt['readback']['lamps']]
+            result.update(compare_viewer(receipt['cp2e']['model_masks'], lamps, trace))
+        else:
+            result.update(verify_trace(trace, wanted['period_ms'], wanted['trips']))
+            result['controls'] = interaction.manual(wanted)
     elif 'windows' in wanted:
         result['controls'] = interaction.process(wanted)
     else:

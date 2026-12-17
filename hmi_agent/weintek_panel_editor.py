@@ -169,13 +169,15 @@ class PanelEditor(Desktop):
             receipt['readback'].update(shape=shape, texts=labels, controls=controls_read)
 
     def finish_blank(self, wanted, receipt):
-        self.objects(wanted, receipt, True)
+        if 'controls' in wanted:
+            self.objects(wanted, receipt, True)
         receipt['stage'] = 'create LampCycle'
         self.macro(None, wanted, receipt)
 
     def read_blank(self, wanted, receipt):
         super().read_blank(wanted, receipt)
-        self.objects(wanted, receipt, False)
+        if 'controls' in wanted:
+            self.objects(wanted, receipt, False)
         receipt['stage'] = 'read LampCycle'
         self.macro(wanted, None, receipt)
         saved = receipt['readback']

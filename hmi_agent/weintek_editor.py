@@ -277,11 +277,24 @@ class Desktop:
 
     def wizard_click(self, kind, name):
         h = self.wizard
-        require(self.modals() == [h], 'Unexpected wizard dialog')
-        r = self.wizard_control(kind, name).rectangle()
-        pt = ((r.left + r.right) // 2, (r.top + r.bottom) // 2)
+        previous = None
+
+        def ready():
+            nonlocal previous
+            require(self.modals() == [h], 'Unexpected wizard dialog')
+            self.guard(h, h)
+            r = self.wizard_control(kind, name).rectangle()
+            left, top, right, bottom = gui.GetWindowRect(h)
+            bounds = (r.left, r.top, r.right, r.bottom)
+            stable = previous == bounds
+            previous = bounds
+            if stable and left <= r.left < r.right <= right and top <= r.top < r.bottom <= bottom:
+                return ((r.left + r.right) // 2, (r.top + r.bottom) // 2)
+
+        pt = self.wait(ready, f'Waiting for stable wizard control: {name}')
         q = gui.WindowFromPoint(pt)
-        require(gui.GetClassName(q) == QT, 'Expected Qt wizard')
+        require(q and gui.GetClassName(q) == QT and gui.GetAncestor(q, 2) == h,
+                f'Expected Qt wizard at {name} {pt}, got {gui.GetClassName(q) if q else "no window"}')
         self.point(h, q, *gui.ScreenToClient(q, pt))
 
     def new_project(self):

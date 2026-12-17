@@ -46,7 +46,7 @@ class WriterTests(unittest.TestCase):
         from hmi_agent.weintek_writer import Writer
         with tempfile.TemporaryDirectory() as root:
             writer = Writer(Namespace(process=True,project_copy=None,allow_write=True,root=Path(root),
-                                      new_panel=False,industrial=False,simulate=True))
+                                      new_panel=False,industrial=False,simulate=True,cp2e_source=None))
             writer.handle(dict(id=1,method='initialize',jsonrpc='2.0',params={}))
             writer.handle(dict(method='notifications/initialized',jsonrpc='2.0'))
             def call(name,args):
