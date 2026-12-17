@@ -2,7 +2,7 @@
 name: weintek-easybuilder-pro
 description: Use for offline Weintek EasyBuilder Pro cMT3071 projects, inspection and edits, switches, lamps, numeric controls, gauges, sliders, motion, pictures, navigation, clocks, ASCII, alarms, events, sampling, trends, recipes, native builds and local simulation.
 provides: weintek-offline-trainer
-version: 1.6.0
+version: 1.7.0
 ---
 
 # Weintek EasyBuilder Pro
@@ -16,6 +16,12 @@ Target EasyBuilder Pro 6.10.01.371s on Windows, cMT3071 landscape, 800×480. Thi
 - Obtain permission for the exact project and hands-off confirmation. No keyboard, mouse, editor or other PC activity until release. Stop input on intervention, changed foreground, unknown modal, changed process or stale selection. Reconfirm before resuming unless the operator explicitly authorized an idle/recheck policy. Never raise privileges, suppress UAC, install an update, open a personal project or overwrite a file.
 - Bind a fresh normal-integrity process to its image, session, PID and creation time. Require matching integrity and the normal desktop. Resolve each element in the owned window; recheck focus before input. For custom canvas/ribbon controls use a fresh scoped visual and verify hit ownership. Never reuse screen coordinates across runs. No arbitrary desktop commands through MCP.
 - No physical PLC, network search, online simulation, upload, download, remote access or standalone viewer. Only the local simulation child launched by the editor is in scope. Keep window captures private and exclude paths, recent files and credentials.
+
+## CP2E-E20DR-A six-lamp replay
+
+Start the writer with `--cp2e-source <absolute-local-ping-pong-example>`. Call `weintek_preview_cp2e` with `{}`. Require the reviewed PLC source, CXP, receipt and read-only signal map. Show the operator the six logical commands, local LB100–105, five trips and 1000 ms period. These are output commands, not measured lamp states. Never supply PLC endpoints, overrides or a writable mapping. For archive-only work, follow the CP2E section of `docs/operations/weintek-offline.md` and stop before Windows authoring.
+
+Require explicit release of the PC for a new project, separate simulation permission and the same shutdown checks as the tank trainer. With `--allow-write --root <workspace>` and only if approved `--simulate`, preflight, preview again and call `weintek_create_cp2e` once with `{}`. Stop on any mismatch. Check the independent reopened lamp and macro values and, when requested, all 51 observed states against the model. Never substitute archived evidence for this run. If a save prompt requires manual closure, report the interrupted writer separately from any subsequent authorized simulation. Recheck the compiled source hash before simulating a copy.
 
 ## Four-window process trainer
 

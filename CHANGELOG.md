@@ -5,6 +5,7 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- Preview the Omron CP2E ping-pong example as six read-only indicators, build a cMT3071 project with operator approval and compare the offline viewer sequence with the PLC scan model. The attended test required a separate simulation run.
 - Separate attended Weintek writer for cMT3071 projects, object edits on disposable copies, offline simulation and a four-window tank example. The default MCP remains read-only.
 - Per-process engineering exits, verified editor → viewer → runtime ownership, bounded shutdown waits and separate runtime diagnostics.
 - Contributor sign-off, issue forms, security guidance and Windows-only Weintek dependencies.

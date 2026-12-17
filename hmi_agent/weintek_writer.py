@@ -11,6 +11,7 @@ import tempfile
 from . import __version__
 from .server import PROTOCOL, READ_ONLY, _result
 from .weintek import lamp_macro
+from .weintek_cp2e import read_contract
 from .weintek_industrial import EDITS, INDUSTRIAL, edit_plan, plan_industrial
 from .weintek_panel import SCHEMA as PANEL_SCHEMA, plan_panel
 from .weintek_process import plan_process
@@ -56,6 +57,10 @@ CREATE_PANEL = {**WRITE, 'name': 'weintek_create_panel', 'inputSchema': PANEL_SC
 
 
 EMPTY = {'type':'object', 'properties':{}, 'additionalProperties':False}
+PREVIEW_CP2E = {**PREVIEW, 'name': 'weintek_preview_cp2e', 'inputSchema': EMPTY,
+                'description': 'Check the pinned CP2E-E20DR-A example and preview six local indicators.'}
+CREATE_CP2E = {**WRITE, 'name': 'weintek_create_cp2e', 'inputSchema': EMPTY,
+               'description': 'Create the reviewed six-lamp replay once on an attended PC. No PLC access.'}
 PREVIEW_PROCESS = {**PREVIEW, 'name':'weintek_preview_process', 'inputSchema':EMPTY,
                    'description':'Preview a four-window offline tank trainer with local recipes, alarm history and sampling.'}
 CREATE_PROCESS = {**WRITE, 'name':'weintek_create_process', 'inputSchema':EMPTY,
@@ -96,6 +101,17 @@ def plan_lamps(args):
                 raise ValueError('Separate lamps by at least 84 px horizontally or 96 px vertically')
         lamps.append(dict(address=address, labels=[label, label], x=x, y=y, width=68, height=69))
     return {'lamps': lamps}
+
+
+def plan_cp2e(folder, args):
+    if args != {}:
+        raise ValueError('No arguments accepted; select the CP2E source at launch')
+    source = read_contract(folder)
+    lamps = [dict(label=row['signal_id'].removeprefix('lamp_'), lb=int(row['local'][2:]),
+                  x=100 + i * 106, y=240) for i, row in enumerate(source['bindings'])]
+    period, trips = source['period_ms'], source['trips']
+    return {**plan_lamps({'lamps': lamps}), 'cp2e': source, 'period_ms': period, 'trips': trips,
+            'macro': lamp_macro(lamps[0]['lb'], period, trips)}
 
 
 def plan(args):
@@ -215,7 +231,7 @@ def apply(options, wanted, receipt):
         editor_class = ProcessEditor
     elif options.industrial:
         editor_class = IndustrialEditor
-    elif options.new_panel:
+    elif options.new_panel or options.cp2e_source:
         from .weintek_panel_editor import PanelEditor
         editor_class = PanelEditor
     else:
@@ -227,7 +243,8 @@ def apply(options, wanted, receipt):
             from .weintek_viewer import require_idle_simulator
             require_idle_simulator()
         prefix = ('process-' if options.process else 'industrial-' if options.industrial else
-                  'panel-' if options.new_panel else 'new-' if options.new_project else 'write-')
+                  'cp2e-' if options.cp2e_source else 'panel-' if options.new_panel else
+                  'new-' if options.new_project else 'write-')
         folder = Path(tempfile.mkdtemp(dir=root, prefix=prefix))
         project = folder / 'SixLamp.cmtp'
         if folder.resolve() != folder or project.exists():
@@ -236,6 +253,9 @@ def apply(options, wanted, receipt):
             with project.open('xb') as dest:
                 dest.write(data)
         receipt['project'] = str(project)
+        if options.cp2e_source:
+            wanted = wanted.copy()
+            receipt['cp2e'] = wanted.pop('cp2e')
         if options.process:
             editor.run_process(project,wanted,receipt,options.allow_readback_no)
         elif options.industrial:
@@ -246,6 +266,8 @@ def apply(options, wanted, receipt):
             receipt['stage'] = 'offline simulation'
             editor.simulate(project, wanted, receipt)
         receipt['stage'] = 'fingerprints'
+        if options.cp2e_source and read_contract(options.cp2e_source) != receipt['cp2e']:
+            raise ValueError('CP2E source changed during authoring')
         if (template and template.read_bytes() != data) or sha256(project.read_bytes()).hexdigest() != receipt['source_sha256']:
             raise ValueError('Template or saved source changed during verification')
         receipt['stage'] = 'verified_with_warning' if receipt.get('simulation', {}).get('warning') else 'verified'
@@ -264,6 +286,9 @@ class Writer:
         elif options.industrial:
             preview, write = PREVIEW_INDUSTRIAL, CREATE_INDUSTRIAL
             self.planner = plan_industrial
+        elif options.cp2e_source:
+            preview, write = PREVIEW_CP2E, CREATE_CP2E
+            self.planner = lambda args: plan_cp2e(options.cp2e_source, args)
         elif options.new_panel:
             preview, write = PREVIEW_PANEL, CREATE_PANEL
             self.planner = plan_panel
@@ -276,7 +301,7 @@ class Writer:
         self.tools = [preview, write] if options.allow_write else [preview]
         if options.project_copy:
             self.tools.append(INSPECT)
-        if options.project_copy or options.process or options.industrial or options.preflight:
+        if options.project_copy or options.process or options.industrial or options.cp2e_source or options.preflight:
             self.tools.append(PREFLIGHT)
         self.initialized = self.ready = self.spent = False
 
@@ -328,15 +353,18 @@ class Writer:
                 is_preview = params['name'] == self.tools[0]['name']
                 if is_preview:
                     self.preview = None
+                if not is_preview and self.spent:
+                    raise ValueError('Write authorization spent')
+                if not is_preview and self.options.cp2e_source:
+                    self.spent = True
                 wanted = self.planner(params.get('arguments', {}))
-                panel = self.options.new_panel or self.options.industrial or self.options.process
+                panel = (self.options.new_panel or self.options.industrial or self.options.process
+                         or self.options.cp2e_source is not None)
                 if is_preview:
                     self.preview = wanted
                     result = _result({**wanted, 'offline_simulation': self.options.simulate}
                                      if panel else wanted)
                 else:
-                    if self.spent:
-                        raise ValueError('Write authorization spent')
                     if (panel or self.options.project_copy) and wanted != self.preview:
                         raise ValueError('A matching panel preview is required')
                     self.spent = True
@@ -363,6 +391,7 @@ def main():
     source.add_argument('--template', type=Path)
     source.add_argument('--new-project', action='store_true', help='Create Bit Lamps from a blank cMT3071 project')
     source.add_argument('--new-panel', action='store_true', help='Create a cMT3071 panel from a bounded description')
+    source.add_argument('--cp2e-source', type=Path, help='Reviewed local CP2E ping-pong example directory')
     source.add_argument('--industrial', action='store_true', help='Build a local industrial trainer')
     source.add_argument('--process', action='store_true', help='Build a four-window local tank trainer')
     source.add_argument('--project-copy',type=Path,help='Inspect or edit a copy of an approved local cMT3071 source')
@@ -371,9 +400,9 @@ def main():
     options = parser.parse_args()
     if options.project_copy and not options.root:
         parser.error('--project-copy requires --root')
-    panel = options.new_panel or options.industrial or options.process
+    panel = options.new_panel or options.industrial or options.process or options.cp2e_source is not None
     if options.simulate and not (panel and options.allow_write):
-        parser.error('--simulate requires --new-panel, --industrial or --process and --allow-write')
+        parser.error('--simulate requires --new-panel, --industrial, --process or --cp2e-source and --allow-write')
     if options.allow_write and not (options.root and (options.template or options.new_project or panel or options.project_copy)):
         parser.error('--allow-write requires --root and a source mode')
     writer = Writer(options)

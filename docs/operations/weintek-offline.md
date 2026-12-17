@@ -2,6 +2,32 @@
 
 Open a **working copy** of `SixLamp.cmtp` in EasyBuilder Pro 6.10.01.371s. Select **Project → Offline Simulation**. Do not use Online Simulation, Download or the standalone network viewer. The editor starts a local child named `cMT Viewer ( Simulation )`. The panel is cMT3071, 800×480, window 10. The active lamp is white; blue is inactive. Start a fresh simulation with LW200 at zero. The macro waits five one-second ticks, visits 01→06→01 five times, then clears all six local bits and stops advancing. It does not repeat automatically.
 
+## CP2E six-lamp replay
+
+Use the five-return `cp2e-e20dr-a-six-lamps-ping-pong` example, not the one-way program. This optional mode needs a reviewed multi-plc-agent checkout with `hmi-contract.json`. It is separate from the seven numbered examples. From the multi-hmi-agent checkout with a sibling multi-plc-agent:
+
+```sh
+export CP2E_EXAMPLE="$(cd ../multi-plc-agent/examples/omron/cp2e-e20dr-a-six-lamps-ping-pong && pwd -P)"
+python -m hmi_agent.weintek_writer --cp2e-source "$CP2E_EXAMPLE"
+```
+
+Call `weintek_preview_cp2e` with `{}` over MCP. Only the local directory supplied at launch is read. No PLC code is imported or executed. Check the CP2E-E20DR-A identity, the six read-only BOOL commands and their order. The only Bit Lamps are local LB100 through LB105, labeled 01 through 06 in both states on window 10. The independent LampCycle macro drives local bits, not PLC coils. No switches or external devices are configured. A source hash mismatch is a hard stop. Review the source, native receipt, scan-model test, signal permissions and new contract digest together before changing the pin. Never regenerate a pin automatically.
+
+To compare the original extracted SixLamp reference archive, run this separately from the stdio session:
+
+```sh
+python -m tools.weintek.verify "$SIXLAMP_ARCHIVE" --cp2e-source "$CP2E_EXAMPLE"
+python -m unittest discover -s tests -p 'test_weintek_cp2e.py'
+```
+
+`SIXLAMP_ARCHIVE` must point to the private folder with the reviewed `evidence.json`, `LampCycle.txt`, `.cmtp` and `.cxob` pair. The verifier checks the receipt pin, both file hashes, macro, lamp order and timestamped viewer observations. An initial dark screen, 51 exclusive lit steps and sustained darkness are required. The viewer has a startup delay. Its timing is checked independently, not aligned scan by scan with the PLC model. The reference simulator autosaved its copy; the archived pair does not prove which bytes ran. Neither this comparison nor the generated layout is a new native run.
+
+**Attended authoring.** Only with separate operator approval, use the same absolute Windows example path with `--allow-write --root <fresh-local-workspace> --preflight`, optionally `--simulate`. Follow the attended rules below. Run `weintek_preflight`, preview again, then `weintek_create_cp2e` once with `{}`. Check both compiler results, reopened properties and macro, source fingerprints, engineering exits and, if enabled, the new viewer trace and three simulation exits. Do not infer physical feedback or PLC connectivity.
+
+**Native evidence (2026-12-17).** On English EasyBuilder Pro 6.10.01.371s at 1920×1080 and 96 DPI, a blank cMT3071 project compiled with zero errors and warnings for both LampCycle and the full build including fonts. The authoring editor exited with code 0. A second editor read back all six lamps, the macro, five trips and the 1000 ms period. The writer stopped at the save prompt. The readback exit code was not captured, and the project hash changed after manual closure.
+
+A separately authorized offline simulation used a copy of the backup matching the original compiled source hash. All 51 lit steps matched the 701-scan PLC model, with 541 viewer samples and 3.037 seconds dark at the end. The viewer, runtime and simulation editor exited with codes 0, 62097 and 10 respectively. This is a simulation pass with shutdown warnings, not a clean single-run writer result.
+
 ## Tank trainer (separate `--process` mode)
 
 The writer creates a fresh `process-*/SixLamp.cmtp`. Despite the shared filename, this is a four-window tank simulation, not the lamp project. Use Windows at 100% scaling with the English editor, no other editor or viewer, and no PC activity from ten seconds before the run until release. Use `python -m hmi_agent.weintek_writer --process` to preview without write access. For an approved run add `--root <absolute-local-workspace> --allow-write --simulate`. The exact readback save-prompt permission described below is separate. Send `{}` to `weintek_preflight`, `weintek_preview_process`, then `weintek_create_process` in the same authorized session. A failed write also consumes authorization.

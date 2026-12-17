@@ -9,7 +9,7 @@
 | Offline cMT3071 authoring | [Attended writer](docs/operations/weintek-offline.md): create from blank, inspect and edit selected objects on copies, build with fonts, reopen and compare saved properties. English 6.10.01.371s only. |
 | Tank trainer | Four windows, six navigation routes, 1 s sampling, three recipe levels and high-level acknowledgement and recovery observed in local simulation. No live bindings. |
 | Shutdown diagnostics | [Control study](outputs/weintek-exit-evidence.md): the simulator has a runtime child. Track all three exits; the meaning of nonzero simulation codes and the cause of intermittent engineering failures remain open. |
-| Next | Review the PLC signal contract and read-only pins before proposing a combined Omron and Weintek example. No automatic deployment or device access. |
+| [CP2E six-lamp replay](docs/operations/weintek-offline.md#cp2e-six-lamp-replay) | Fresh build and independent readback matched. A separate offline simulation matched all 51 steps with shutdown warnings. A clean single-run exit remains unverified. No deployment or device access. |
 
 ## Haiwell SCADA native write: blocked
 
