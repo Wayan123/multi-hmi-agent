@@ -1,0 +1,9 @@
+﻿Source,Alarm,Column,Condition,Demo limit,Units,Start_WIB,Clear_WIB,Status,Minutes_at_18_00
+Bed C,Low soil moisture,vwcC,below,30,% VWC,13:30,,Open,270
+Main meter,High demand,kw,above,3.0,kW,13:00,13:30,Cleared,30
+Canopy,High temperature,air,above,30,°C,12:30,14:30,Cleared,120
+Canopy,Low CO2,co2,below,525,ppm,12:15,13:00,Cleared,45
+Main meter,High demand,kw,above,3.0,kW,10:00,10:15,Cleared,15
+Reservoir,Low pH,ph,below,5.7,pH,08:30,09:45,Cleared,75
+Canopy,High humidity,rh,above,84,% RH,05:45,06:00,Cleared,15
+Canopy,High humidity,rh,above,84,% RH,04:00,04:45,Cleared,45

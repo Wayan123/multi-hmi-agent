@@ -18,6 +18,17 @@ outputs/.drafts/
 *.debug
 *.dmp
 *.hwExport
+!examples/haiwell/cp2e-pc/Main_display.hwExport
+!examples/haiwell/greenhouse/GH_01_Overview.hwExport
+!examples/haiwell/greenhouse/GH_02_Irrigation.hwExport
+!examples/haiwell/greenhouse/GH_03_Climate.hwExport
+!examples/haiwell/greenhouse/GH_04_Light_CO2.hwExport
+!examples/haiwell/greenhouse/GH_05_Water_Quality.hwExport
+!examples/haiwell/greenhouse/GH_06_Nutrients.hwExport
+!examples/haiwell/greenhouse/GH_07_Power_Meter.hwExport
+!examples/haiwell/greenhouse/GH_08_Alarm_History.hwExport
+*.hwdev
+*.hwrun
 *.nbp
 *.whe
 .env

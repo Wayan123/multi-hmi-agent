@@ -5,7 +5,7 @@ This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
 What this repository contains
 -----------------------------
-- The read-only MCP server, separate offline Weintek writer and adapters in
+- The read-only MCP server, Haiwell export generator, Weintek writer and adapters in
   hmi_agent/, inspection and verification tools, skills and training examples.
   These are original contributions.
 - Short technical facts needed for interoperability (file-format element and
@@ -23,6 +23,15 @@ https://github.com/vaveinn/TIA-HMI-MCP (commit 051f9f3, checked 2026-10-28).
 That repository published no license, so no code was copied; everything in
 hmi_agent/ was written from scratch. See docs/operations/hmi-agent-multibrand.md
 and outputs/security-review-tia-hmi-mcp.md.
+
+The CP2E export candidate uses original artwork and code from our offline
+pilot. XML field names were informed by locally installed screen exports
+and the community format reference (no third-party server or artwork):
+https://github.com/seniorhwan/haiwell-cloud-scada-develop-mcp/blob/f3181a15bc17ecdbc60533d6a62114340d19ec03/src/mcp/hwExportCompiler.ts
+
+The greenhouse displays, reference rendering and illustrative sensor and
+alarm data in examples/haiwell/greenhouse are original offline training
+materials. They are not site telemetry, vendor examples or operating limits.
 
 Sibling project
 ---------------

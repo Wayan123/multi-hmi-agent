@@ -1,0 +1,30 @@
+﻿Column,Signal,Unit,Display decimals,Screen,Source (offline demo),Connection
+vwc,Soil moisture,% VWC,1,GH_02_Irrigation,"Mean of A, B, C and D",Not bound
+soilT,Soil temperature,°C,1,GH_02_Irrigation,Synthetic sample,Not bound
+flow,Irrigation flow,L/min,1,GH_02_Irrigation,Synthetic sample,Not bound
+litres,Water delivered,L,1,GH_02_Irrigation,"Cumulative flow x 15 min, left interval",Not bound
+air,Air temperature,°C,1,GH_03_Climate,Synthetic sample,Not bound
+rh,Relative humidity,% RH,1,GH_03_Climate,Synthetic sample,Not bound
+vpd,Vapor pressure deficit,kPa,2,GH_03_Climate,Saturation vapor pressure x (1 - RH/100),Not bound
+dew,Dew point,°C,1,GH_03_Climate,Magnus formula using air temperature and RH,Not bound
+lux,Illuminance,lx,0,GH_04_Light_CO2,Synthetic sample,Not bound
+co2,Carbon dioxide,ppm,0,GH_04_Light_CO2,Synthetic sample,Not bound
+ppfd,Photon flux density,µmol/m²/s,0,GH_04_Light_CO2,Synthetic sample,Not bound
+dli,Daily light integral,mol/m²,2,GH_04_Light_CO2,Trapezoidal integral of PPFD / 1000000,Not bound
+ph,Solution pH,pH,2,GH_05_Water_Quality,Synthetic sample,Not bound
+ec,Conductivity,mS/cm,2,GH_05_Water_Quality,Synthetic sample,Not bound
+tds,Dissolved solids,ppm,0,GH_05_Water_Quality,EC x 500,Not bound
+waterT,Water temperature,°C,1,GH_05_Water_Quality,Synthetic sample,Not bound
+N,Nitrogen,mg/L,0,GH_06_Nutrients,Synthetic sample,Not bound
+P,Phosphorus,mg/L,1,GH_06_Nutrients,Synthetic sample,Not bound
+K,Potassium,mg/L,0,GH_06_Nutrients,Synthetic sample,Not bound
+Ca,Calcium,mg/L,0,GH_06_Nutrients,Synthetic sample,Not bound
+kw,Active power,kW,2,GH_07_Power_Meter,Synthetic sample,Not bound
+volt,Voltage,V,1,GH_07_Power_Meter,Synthetic sample,Not bound
+amps,Current,A,2,GH_07_Power_Meter,1000 x kW / (V x power factor),Not bound
+energy,Energy consumed,kWh,2,GH_07_Power_Meter,"Cumulative kW x 0.25 h, left interval",Not bound
+pf,Power factor,PF,2,GH_07_Power_Meter,Synthetic sample,Not bound
+vwcA,Bed A moisture,% VWC,1,GH_02_Irrigation,Synthetic sample,Not bound
+vwcB,Bed B moisture,% VWC,1,GH_02_Irrigation,Synthetic sample,Not bound
+vwcC,Bed C moisture,% VWC,1,GH_02_Irrigation,Synthetic sample,Not bound
+vwcD,Bed D moisture,% VWC,1,GH_02_Irrigation,Synthetic sample,Not bound

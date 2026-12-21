@@ -5,6 +5,11 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- Add eight greenhouse displays with synthetic readings and a six-lamp CP2E display for manual PC import. Follow the [English](examples/haiwell/README.md) or [Indonesian](examples/haiwell/README.id.md) walkthrough for save, import and reopen checks.
+- Inspect, configure or explicitly confirm a fixed Haiwell offline PC profile in an attended Windows session. Device selection and saving remain outside the runner.
+- Preview the Haiwell Project selector or run an attended, opt-in Project → New project dialog test outside MCP. The operator dismisses the dialog.
+- Inspect the Haiwell start page through Win32 and MSAA, recognize a supplied menu strip locally and compare filtered labels with `haiwell_assess_start_page`. The MCP server cannot drive the editor.
+- Preview and generate an offline Haiwell CP2E lamp package with `haiwell-export`. Recheck the local bindings and layout without starting an editor or contacting a PLC.
 - Preview the Omron CP2E ping-pong example as six read-only indicators, build a cMT3071 project with operator approval and compare the offline viewer sequence with the PLC scan model. The attended test required a separate simulation run.
 - Separate attended Weintek writer for cMT3071 projects, object edits on disposable copies, offline simulation and a four-window tank example. The default MCP remains read-only.
 - Per-process engineering exits, verified editor → viewer → runtime ownership, bounded shutdown waits and separate runtime diagnostics.

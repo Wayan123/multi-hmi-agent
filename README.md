@@ -2,12 +2,12 @@
 
 [Bahasa Indonesia](README.id.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
-Inspect HMI screens through the Model Context Protocol (MCP), or use a separate Windows writer to build and test a Weintek training project. The default server cannot control an editor. Neither server connects to a physical PLC or HMI.
+Inspect HMI screens through the Model Context Protocol (MCP), generate a Haiwell offline export candidate or build a Weintek trainer on Windows. The default server cannot control an editor. None of the servers connects to a physical PLC or HMI.
 
 | Editor | What works offline | Limits |
 | --- | --- | --- |
 | Weintek EasyBuilder Pro | Create a cMT3071 project from blank, edit selected objects on a copy, compile with fonts, reopen and verify saved properties, run local simulation | Attended, English 6.10.01.371s only. [Native evidence](docs/operations/weintek-offline.md) |
-| Haiwell SCADA | Read `.hwExport` screens, check layouts and render wireframes | [Native authoring on hold](docs/operations/haiwell-native-probe.md) |
+| Haiwell SCADA | [Import eight greenhouse displays or six CP2E lamps](examples/haiwell/README.md), inspect layouts and [generate CP2E exports](#haiwell-cp2e) | Manual import reported by the operator. No automatic import, verified simulation or live data. |
 | Omron NB-Designer | Inspect `.nbp` / `.whe` screens and check layouts | [Source kit](docs/operations/omron-nb-offline.md), not a compiled NB project |
 
 Kinco, Delta DOPSoft and Mitsubishi GT Designer3 formats are not supported. This is pre-release software. A working simulation is not proof of safe machine behavior.
@@ -23,9 +23,19 @@ From this checkout with Python 3.10+, start **one** stdio server per MCP client 
 | Read and check screens | `python -m hmi_agent` | `hmi_list_backends` with `{}` |
 | Preview a Weintek trainer | `python -m hmi_agent.weintek_writer --process` | `weintek_preview_process` with `{}` |
 
-Both use MCP `2025-06-18` over stdio. They wait for JSON-RPC input, not a browser connection. For an installed CLI, `python -m pip install .` exposes `multi-hmi-agent` and `weintek-writer`. Optional extras: `.[render]` for PNG output (Python 3.11+ and Pillow 13+) or `.[weintek]` for the Windows automation dependencies. Vendor software is not included.
+The servers use MCP `2025-06-18` over stdio. They wait for JSON-RPC input, not a browser connection. For an installed CLI, `python -m pip install .` exposes `multi-hmi-agent`, `haiwell-export` and `weintek-writer`. Optional extras: `.[render]` for PNG output and Haiwell export (Python 3.11+ and Pillow 13+) or `.[weintek]` for Windows automation. Vendor software is not included.
 
 The reader also provides `hmi_read_project`, `hmi_check_layout` and three Weintek tools for the six-lamp reference plan, lamp observations and trace checks. These tools do not read proprietary Weintek binaries.
+
+## Haiwell CP2E
+
+**To try a screen without Python or MCP**, [follow the illustrated PC import guide](examples/haiwell/README.md). Save a new local `.hwdev` project first, then right-click **Display → Import** in the project tree. The **Save As** dialog does not list `.hwExport` files.
+
+**To regenerate the 1920×1080 lamp display**, add `--pc-display` to both launches below. This profile exports `Main_display.hwExport` with six internal indicators and no task. Omit the flag for the separate 1024×480 replay.
+
+Start `python -m hmi_agent.haiwell_writer --cp2e-source <absolute-example-directory>` with the [reviewed ping-pong example](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/omron/cp2e-e20dr-a-six-lamps-ping-pong). Call `haiwell_preview_cp2e` with `{}`. Check the six CIO labels, internal `$Sim` bindings and task period. For one export, launch with `--allow-write --root <existing-absolute-workspace>` outside the PLC example. Preview again, then call `haiwell_export_cp2e` with `{}`. A failed export consumes the attempt.
+
+For the replay, the writer checks seven read bindings and returns file hashes. `tags.csv` documents eight internal tags. `preview-lamp03.svg` illustrates lamp 03, not a screenshot. The separate `replay.task.js` needs a 100 ms cyclic task; it is **not scheduled** by the XML. Run `node --test tests/haiwell_replay.test.cjs` for the 51-step offline check. This does not verify the replay in the Haiwell interpreter.
 
 ## Four-window tank example
 
@@ -58,7 +68,32 @@ Native authoring is opt-in. Use an approved Windows workspace, normal privileges
 
 ### Why the agent does not drive the Haiwell editor
 
-The manifest of `Scada.Develop.exe` requests `requireAdministrator`, so the editor always runs at High integrity while the agent runs at Medium. Windows prevents a Medium process from reading or driving the UI of a High process; UI Automation returns only the root window. The user chose **path A**: the agent produces files, and the user imports and runs them in the editor. The inspection runner below stays available as an optional diagnostic; it is not a required part of path A.
+`Scada.Develop.exe` requests Administrator privileges. The normal agent refused inspection at a lower integrity level. Even with equal privileges, the operator's UI Automation run on 3.50.1.19 found 44 panes, two windows and no actionable control. [Native discovery research](outputs/haiwell-native-access.md) explains why the following checks are separate from authoring.
+
+### Check the English start page without clicking
+
+1. Leave exactly one fresh 3.50.1.19 editor open, restored or maximized, on the empty start page. No project, modal dialog or other user input. Review the script and verify its hash against your reviewed copy. In a fresh **Windows PowerShell 5.1** opened by the operator at the editor's privilege level, run `.\tools\haiwell\Inspect-HaiwellEditor.ps1 -StartPage` from this checkout. Close that shell afterwards. This pins the single PID and start time automatically, then checks the image, session, desktop, window and title. Do not use an administrator MCP or change policy.
+2. The `native` result contains only counts and known labels from standard menus and MSAA. Exit 0 means labels observed, 5 means no known labels; neither proves invocation. `errors` or `truncated` indicate partial coverage. Limits: 500 HWNDs, 500 accessibility nodes, depth 6, 15 seconds between checks; synchronous providers may hang.
+3. Optionally crop **only** the menu row into a trusted local PNG (12–128 px high, at least 6:1, at most 4096 px wide and 512 KiB). In ordinary Windows PowerShell run `.\tools\haiwell\Read-HaiwellMenu.ps1 -MenuPng 'C:\work\menu.png'`. Requires Windows English OCR. It reads no screen and only returns known `ocr` labels. Exit 5 means none recognized; 6 means invalid input or unavailable/failed OCR.
+4. Pass either JSON object, or both keys together, to `haiwell_assess_start_page` on the default stdio server. Do not pass the UIA report, file paths, screenshots or error objects. Agreement compares supplied labels, not session identity, click targets or write permission.
+
+### Attended menu test (not an MCP command)
+
+Review `tools/haiwell/Test-HaiwellProjectMenu.ps1` and the adjacent inspector in a trusted checkout. Use a fresh Windows PowerShell 5.1 at the editor's integrity level, a single blank English 3.50.1.19 start page and no open project. Run `.\tools\haiwell\Test-HaiwellProjectMenu.ps1` to preview the Project selector. For an explicitly authorized run use **one** mode: `-Mode OpenMenu` to open Project and inspect the submenu, or `-Mode OpenDialog` to continue to New project. Start each run from the blank page in a new shell.
+
+At `2/4`, click a blank part of the Haiwell title bar once within 45 seconds, then stop using the PC until the result. The runner does not raise windows. It requires two seconds of idle time, an exact owner, sibling menus and a unique enabled MSAA target. It never confirms the dialog. Check the returned code before dismissing the menu or selecting **Cancel** yourself. On failure inspect the actual UI; do not retry a possibly completed action. A synchronous provider can hang. No coordinates, key injection, project writes or device commands are available.
+
+### Attended offline PC project
+
+From the same blank English start page, review `tools/haiwell/New-HaiwellOfflinePC.ps1` and its two pinned dependencies above. Use a fresh Windows PowerShell 5.1 process for each run. **All modes open the dialog.** At `2/4`, focus the editor once as above, then leave the PC alone until the JSON result. The tool accepts no file path, arbitrary command or connection settings.
+
+- `-Mode Inspect` (default): return filtered control roles and labels. No field edits.
+- `-Mode Configure`: select PC, 1920x1080, angle 0 and set `CP2E_Ping_Pong_Offline`. Require LAN access already off. Read the fields back and stop before OK.
+- `-Mode Create` is experimental. Only with authorization to create this disposable project, repeat the readback before one OK attempt. Exit 7 requires operator review, **not a retry**. An earlier automatic confirmation was followed by an incorrect B7H profile. A matching dialog or temporary filename is not proof of creation.
+
+**Verified route:** use `Configure`, visually check all five values, then confirm New project yourself. Review **Font replacement** if shown. Do not install fonts or approve global changes. Cancel **Add device** if shown. Check **Project profile** for `CP2E_Ping_Pong_Offline`, PC, 1920×1080, local only and no devices. Haiwell may write temporary state. The runner never chooses a device, connects, saves, overwrites, compiles or simulates.
+
+This is a local operator tool outside MCP. A verified dialog profile is not a saved or reopened project.
 
 ## Path A
 
@@ -66,7 +101,7 @@ The manifest of `Scada.Develop.exe` requests `requireAdministrator`, so the edit
 - `examples/haiwell/Haiwell_Conveyor_Test/tags.csv` — 13 internal tags.
 - `tools/haiwell/hwexport.py` — read-only `.hwExport` reader: `python3 tools/haiwell/hwexport.py file.hwExport`.
 
-A `.hwExport` generator is deliberately not built yet. None of the 80 files shipped with Haiwell contain a variable group or a task, so their required fields are unknown. The seed steps in [haiwell-path-a-import.md](docs/operations/haiwell-path-a-import.md) give a real example from your editor.
+The conveyor still needs a [seed export](docs/operations/haiwell-path-a-import.md). None of the 80 shipped screens show how the editor exports variable groups or tasks. The CP2E candidate does not establish those requirements.
 
 ## One-shot inspection runner
 

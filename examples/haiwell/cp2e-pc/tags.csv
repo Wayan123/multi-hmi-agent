@@ -1,0 +1,7 @@
+group,name,type,initial,retained,use
+Sim,Lamp01,BOOL,0,no,internal indicator read only
+Sim,Lamp02,BOOL,0,no,internal indicator read only
+Sim,Lamp03,BOOL,0,no,internal indicator read only
+Sim,Lamp04,BOOL,0,no,internal indicator read only
+Sim,Lamp05,BOOL,0,no,internal indicator read only
+Sim,Lamp06,BOOL,0,no,internal indicator read only

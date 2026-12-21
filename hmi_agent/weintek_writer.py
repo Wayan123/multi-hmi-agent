@@ -1,15 +1,13 @@
 """Attended SixLamp authoring. No desktop authority in the default MCP."""
 import argparse
 from hashlib import sha256
-import json
 import os
 from pathlib import Path
 import re
-import sys
 import tempfile
 
-from . import __version__
-from .server import PROTOCOL, READ_ONLY, _result
+from .server import READ_ONLY, _result
+from .writer_session import WriterSession
 from .weintek import lamp_macro
 from .weintek_cp2e import read_contract
 from .weintek_industrial import EDITS, INDUSTRIAL, edit_plan, plan_industrial
@@ -273,7 +271,7 @@ def apply(options, wanted, receipt):
         receipt['stage'] = 'verified_with_warning' if receipt.get('simulation', {}).get('warning') else 'verified'
 
 
-class Writer:
+class Writer(WriterSession):
     def __init__(self, options):
         self.options = options
         self.preview = self.inventory = None
@@ -298,87 +296,54 @@ class Writer:
         else:
             preview, write = PREVIEW, WRITE
             self.planner = plan
-        self.tools = [preview, write] if options.allow_write else [preview]
+        super().__init__('weintek-writer', [preview, write] if options.allow_write else [preview])
         if options.project_copy:
             self.tools.append(INSPECT)
         if options.project_copy or options.process or options.industrial or options.cp2e_source or options.preflight:
             self.tools.append(PREFLIGHT)
-        self.initialized = self.ready = self.spent = False
 
-    def handle(self, msg):
-        if not isinstance(msg, dict) or msg.get('jsonrpc') != '2.0' or not isinstance(msg.get('method'), str):
-            return {'jsonrpc': '2.0', 'id': None, 'error': {'code': -32600, 'message': 'Invalid request'}}
-        method, params = msg['method'], msg.get('params', {})
-        if 'id' not in msg:
-            if method == 'notifications/initialized' and self.initialized:
-                self.ready = True
-            return None
-        reply = {'jsonrpc': '2.0', 'id': msg['id']}
-
-        def error(code, message):
-            return {**reply, 'error': {'code': code, 'message': message}}
-
-        if type(msg['id']) not in (int, str) or not isinstance(params, dict):
-            return error(-32600, 'Invalid request')
-        if method == 'initialize' and not self.initialized:
-            self.initialized = True
-            result = {'protocolVersion': PROTOCOL, 'capabilities': {'tools': {}},
-                      'serverInfo': {'name': 'weintek-writer', 'version': __version__}}
-        elif method == 'ping':
-            result = {}
-        elif not self.ready:
-            return error(-32600, 'Initialize the session first')
-        elif method == 'tools/list':
-            result = {'tools': self.tools}
-        elif method == 'tools/call':
-            if params.get('name') not in [t['name'] for t in self.tools] or params.keys() - {'name', 'arguments', '_meta'}:
-                return error(-32602, 'Unknown tool or parameters')
-            receipt = {'stage': 'validation'}
-            try:
-                if params['name'] in (INSPECT['name'],PREFLIGHT['name']):
-                    if params.get('arguments',{}) != {}:
-                        raise ValueError('No arguments accepted')
-                    if params['name']==PREFLIGHT['name']:
-                        if os.name != 'nt':
-                            raise ValueError('Windows required')
-                        from .weintek_industrial_editor import preflight
-                        return {**reply,'result':_result(preflight())}
-                    if self.inventory or self.spent:
-                        raise ValueError('Inspection already consumed')
-                    self.preview = None
-                    self.spent = True
-                    self.inventory = copy_session(self.options,receipt)
-                    self.spent = False
-                    return {**reply,'result':_result(receipt)}
-                is_preview = params['name'] == self.tools[0]['name']
-                if is_preview:
-                    self.preview = None
-                if not is_preview and self.spent:
-                    raise ValueError('Write authorization spent')
-                if not is_preview and self.options.cp2e_source:
-                    self.spent = True
-                wanted = self.planner(params.get('arguments', {}))
-                panel = (self.options.new_panel or self.options.industrial or self.options.process
-                         or self.options.cp2e_source is not None)
-                if is_preview:
-                    self.preview = wanted
-                    result = _result({**wanted, 'offline_simulation': self.options.simulate}
-                                     if panel else wanted)
-                else:
-                    if (panel or self.options.project_copy) and wanted != self.preview:
-                        raise ValueError('A matching panel preview is required')
-                    self.spent = True
-                    receipt['stage'] = 'template' if self.options.template else 'workspace'
-                    if self.options.project_copy:
-                        copy_session(self.options, receipt, self.inventory, wanted)
-                    else:
-                        apply(self.options, wanted, receipt)
-                    result = _result(receipt)
-            except Exception as exc:  # One native failure ends the operation, never resume or repeat it.
-                result = _result({**receipt, 'error': f'{type(exc).__name__}: {exc}'}, is_error=True)
-        else:
-            return error(-32601, 'Unknown method')
-        return {**reply, 'result': result}
+    def call(self, name, arguments):
+        receipt = {'stage': 'validation'}
+        try:
+            if name in (INSPECT['name'], PREFLIGHT['name']):
+                if arguments != {}:
+                    raise ValueError('No arguments accepted')
+                if name == PREFLIGHT['name']:
+                    if os.name != 'nt':
+                        raise ValueError('Windows required')
+                    from .weintek_industrial_editor import preflight
+                    return _result(preflight())
+                if self.inventory or self.spent:
+                    raise ValueError('Inspection already consumed')
+                self.preview = None
+                self.spent = True
+                self.inventory = copy_session(self.options, receipt)
+                self.spent = False
+                return _result(receipt)
+            is_preview = name == self.tools[0]['name']
+            if is_preview:
+                self.preview = None
+            if not is_preview and self.spent:
+                raise ValueError('Write authorization spent')
+            if not is_preview and self.options.cp2e_source:
+                self.spent = True
+            wanted = self.planner(arguments)
+            panel = (self.options.new_panel or self.options.industrial or self.options.process
+                     or self.options.cp2e_source is not None)
+            if is_preview:
+                self.preview = wanted
+                return _result({**wanted, 'offline_simulation': self.options.simulate} if panel else wanted)
+            if (panel or self.options.project_copy) and wanted != self.preview:
+                raise ValueError('A matching panel preview is required')
+            self.spent = True
+            receipt['stage'] = 'template' if self.options.template else 'workspace'
+            if self.options.project_copy:
+                copy_session(self.options, receipt, self.inventory, wanted)
+            else:
+                apply(self.options, wanted, receipt)
+            return _result(receipt)
+        except Exception as exc:  # One native failure ends the operation, never resume or repeat it.
+            return _result({**receipt, 'error': f'{type(exc).__name__}: {exc}'}, is_error=True)
 
 
 def main():
@@ -405,14 +370,7 @@ def main():
         parser.error('--simulate requires --new-panel, --industrial, --process or --cp2e-source and --allow-write')
     if options.allow_write and not (options.root and (options.template or options.new_project or panel or options.project_copy)):
         parser.error('--allow-write requires --root and a source mode')
-    writer = Writer(options)
-    for line in sys.stdin:
-        try:
-            reply = writer.handle(json.loads(line))
-        except (json.JSONDecodeError, RecursionError):
-            reply = {'jsonrpc': '2.0', 'id': None, 'error': {'code': -32700, 'message': 'Parse error'}}
-        if reply is not None:
-            print(json.dumps(reply), flush=True)
+    Writer(options).serve()
 
 
 if __name__ == '__main__':

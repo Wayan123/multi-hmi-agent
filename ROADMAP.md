@@ -11,13 +11,16 @@
 | Shutdown diagnostics | [Control study](outputs/weintek-exit-evidence.md): the simulator has a runtime child. Track all three exits; the meaning of nonzero simulation codes and the cause of intermittent engineering failures remain open. |
 | [CP2E six-lamp replay](docs/operations/weintek-offline.md#cp2e-six-lamp-replay) | Fresh build and independent readback matched. A separate offline simulation matched all 51 steps with shutdown warnings. A clean single-run exit remains unverified. No deployment or device access. |
 
-## Haiwell SCADA native write: blocked
+## Haiwell SCADA: manual display import, native automation pending
 
-Haiwell SCADA 3.50.1.19 is read through `.hwExport` screen exports. Writing a native project is blocked on two counts.
+The operator reported a successful manual display import. The [PC walkthrough](examples/haiwell/README.md) includes eight static greenhouse displays and a six-lamp example. This is not per-file certification. The [CP2E writer](README.md#haiwell-cp2e) checks files, not the Haiwell interpreter. The next step is to compare fresh exports after save/reopen and record compiler diagnostics separately from simulation. The conveyor still needs its own seed.
 
 | Path | Status | Evidence | Next step |
 | --- | --- | --- | --- |
-| Drive the editor through UI Automation | **Blocked** | `Scada.Develop.exe` embeds a `requireAdministrator` manifest, so the editor always runs at High integrity (RID 12288) while the agent runs at Medium (8192). UIA returned only the root window, no actionable control ([haiwell-native-probe.md](docs/operations/haiwell-native-probe.md)) | None planned. The agent does not elevate. The read-only runner `tools/haiwell/Inspect-HaiwellEditor.ps1` exists for a manual check by the user, and has not been run elevated |
+| Drive the editor through UI Automation | **Blocked** | The [initial probe](docs/operations/haiwell-native-probe.md) had unequal privileges. The operator's equal-integrity inspection found 46 controls and zero actionable controls. | Keep the default MCP read-only. |
+| Identify start-page menus | **Observed, read-only** | [MSAA and cropped OCR](docs/operations/haiwell-runner-verification.md) identified the same seven English labels. The standard Win32 menu API found none. | Keep supplied evidence separate from live controls. |
+| Project → New project | **Attended dialog verified** | [Windows PowerShell test](docs/operations/haiwell-runner-verification.md) identified both menu items uniquely and observed the owned modal after two MSAA actions on English 3.50.1.19. | Keep foreground and single-target checks. |
+| Empty offline PC project | **Attended profile verified** | [Configure and manual confirmation](README.md#attended-offline-pc-project) produced the expected local-only PC profile. Automated OK did not establish that result. | Verify object creation and independent save/reopen on an authorized disposable project. No PLC or simulator evidence. |
 | **Path A**: the agent generates a `.hwExport`, the user imports it | **Waiting for the user's seed export** `Haiwell_Conveyor_Seed` | None of the 80 vendor `.hwExport` files contain a variable group or a task, so their required fields are unknown ([haiwell-path-a-import.md](docs/operations/haiwell-path-a-import.md)) | After the seed: map its fields with `hwexport.py`, write the generator for all 13 tags, the task from `conveyor.task.js` and one conveyor screen, round-trip it offline, then the user imports, compiles and simulates `Haiwell_Conveyor_Test` |
 
 Ready for path A: `examples/haiwell/Haiwell_Conveyor_Test/conveyor.task.js` (9 Node tests), `tags.csv` (13 tags) and the read-only reader `tools/haiwell/hwexport.py`. The Haiwell script interpreter has not run the task script yet.
@@ -32,7 +35,7 @@ Status per HMI editor installed on the development machine ([hmi-agent-multibran
 
 | Brand / software | Status | Reason |
 | --- | --- | --- |
-| Haiwell SCADA 3.50.1.19 | Read (`.hwExport`) | Screens stored as SVG |
+| Haiwell SCADA 3.50.1.19 | Read, generate CP2E exports, manual display import | No unattended native authoring or verified runtime |
 | Omron NB-Designer 1.61 | Read (`.nbp` then `.whe`) | [Offline source kit](docs/operations/omron-nb-offline.md); native authoring and simulation on hold |
 | Omron CX-Designer | Not examined | No sample project found |
 | Siemens WinCC (TIA Portal V20) | Not examined | No sample project found. vaveinn/TIA-HMI-MCP covers WinCC Unified on TIA V21 only and has no license ([security review](outputs/security-review-tia-hmi-mcp.md)) |
