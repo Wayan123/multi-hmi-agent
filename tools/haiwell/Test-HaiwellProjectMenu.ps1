@@ -309,7 +309,9 @@ public sealed class HaiwellMenu {
     # Only the reviewed inspector, with LF or CRLF checkout line endings.
     $pins = @('c1ba68d19b3c70bfa8e2f792127f3e7ff5e726f2645370401f48774bd8890caf',
               '75cb4b0a5314b05b3aa9c296c49352891c1411caec6eecec0c332427f33e2b83')
-    if ((Get-FileHash -LiteralPath $probe -Algorithm SHA256).Hash -notin $pins) { Finish 'PROBE_CHANGED' 3 }
+    # Get-FileHash does not load when PowerShell 7 passes its PSModulePath to 5.1.
+    $hash = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes($probe))).Replace('-', '')
+    if ($hash -notin $pins) { Finish 'PROBE_CHANGED' 3 }
     $report.code = 'IDENTITY_CHECK_FAILED'
     if ($PSBoundParameters.ContainsKey('TargetProcessId')) {
         $editor = Get-Process -Id $TargetProcessId -ErrorAction SilentlyContinue

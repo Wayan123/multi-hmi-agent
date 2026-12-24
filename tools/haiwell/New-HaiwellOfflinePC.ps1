@@ -287,9 +287,11 @@ public sealed class OfflinePC {
 }
 '@
     $menu = Join-Path $PSScriptRoot 'Test-HaiwellProjectMenu.ps1'
-    $pins = @('add22dec5197a5387f34f76c0ee1c58315685800d8536427a5d27672976458f8',
-              '82d324f5df79ef503107bfa433146df125852a2233de3e3b96035b70470b1898')
-    if ((Get-FileHash -LiteralPath $menu -Algorithm SHA256).Hash -notin $pins) { Finish 'MENU_CHANGED' 3 }
+    $pins = @('1ee0251c484f5761b5f5f88019befd1902cfaae56174a4703e671f42b1a055c9',
+              '9da5bd4336b4137982d943fb46acc9abd9b00b54422e1de5720d2b409557d839')
+    # Get-FileHash does not load when PowerShell 7 passes its PSModulePath to 5.1.
+    $hash = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes($menu))).Replace('-', '')
+    if ($hash -notin $pins) { Finish 'MENU_CHANGED' 3 }
     if ($PSBoundParameters.ContainsKey('TargetProcessId')) {
         $target = Get-Process -Id $TargetProcessId -ErrorAction SilentlyContinue
         if ($null -eq $target -or $target.ProcessName -ne 'Scada.Develop') { Finish 'TARGET_IDENTITY_MISMATCH' 3 }

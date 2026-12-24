@@ -1,5 +1,9 @@
 # Verifikasi runner inspeksi Haiwell
 
+## Runner hash check, 2026-12-24
+
+`Test-HaiwellProjectMenu.ps1` and `New-HaiwellOfflinePC.ps1` read script hashes through .NET instead of `Get-FileHash`. That command does not load in Windows PowerShell 5.1 started from PowerShell 7, so both runners stopped with exit 6 before checking the editor. The script bytes and the menu-runner pin changed; the selectors and actions did not. The attended runs below used the earlier bytes and have not been repeated.
+
 ## English 3.50.1.19 — attended blank PC project, 2026-12-20
 
 `New-HaiwellOfflinePC.ps1 -Mode Inspect` opened the owned modal and reported 16 visible controls. The platform list had 43 entries. The angle combo had no accessible name, so the runner requires the observed properties group, angle caption, unique unnamed combo, zero selection and matching readback. The disabled password fields are not read.
