@@ -1,13 +1,17 @@
 # One-shot, read-only inspection. No self-elevation, writes, IPC, or UI actions.
-[CmdletBinding()]
+[CmdletBinding(DefaultParameterSetName = 'SingleEditor')]
 param(
-    [Parameter(Mandatory = $true)]
+    [Parameter(Mandatory = $true, ParameterSetName = 'Explicit')]
     [ValidateRange(1, 2147483647)]
     [int] $TargetProcessId,
 
-    [Parameter(Mandatory = $true)]
+    [Parameter(Mandatory = $true, ParameterSetName = 'Explicit')]
     [ValidateRange(1, 9223372036854775807)]
-    [long] $ExpectedStartUtcTicks
+    [long] $ExpectedStartUtcTicks,
+
+    [Parameter(Mandatory = $true, ParameterSetName = 'SingleEditor')]
+    [Parameter(ParameterSetName = 'Explicit')]
+    [switch] $StartPage
 )
 
 Set-StrictMode -Version Latest
@@ -23,18 +27,193 @@ function Stop-Probe([string] $Code, [int] $ExitCode) {
     exit $ExitCode
 }
 
+function Assert-StartPage($Editor) {
+    $Editor.Refresh()
+    if ($Editor.HasExited -or $Editor.StartTime.ToUniversalTime().Ticks -ne $ExpectedStartUtcTicks) {
+        Stop-Probe 'TARGET_INSTANCE_MISMATCH' 3
+    }
+    if ($Editor.SessionId -ne (Get-Process -Id $PID).SessionId -or
+        $Editor.MainWindowHandle -eq [IntPtr]::Zero -or
+        $Editor.MainWindowTitle -cne 'Haiwell Cloud Scada[3.50.1.19]' -or
+        [HaiwellReadOnlyProbe]::InputDesktop() -ne 'Default') {
+        Stop-Probe 'START_PAGE_UNAVAILABLE' 4
+    }
+}
+
 try {
+    if ($PSCmdlet.ParameterSetName -eq 'SingleEditor') {
+        $editors = @(Get-Process -Name Scada.Develop -ErrorAction SilentlyContinue)
+        if (-not $StartPage -or $editors.Count -ne 1) { Stop-Probe 'SINGLE_EDITOR_REQUIRED' 3 }
+        $TargetProcessId = $editors[0].Id
+        $ExpectedStartUtcTicks = $editors[0].StartTime.ToUniversalTime().Ticks
+    }
     $process = Get-Process -Id $TargetProcessId -ErrorAction SilentlyContinue
     if ($null -eq $process) { Stop-Probe 'TARGET_NOT_RUNNING' 3 }
     if ($process.StartTime.ToUniversalTime().Ticks -ne $ExpectedStartUtcTicks) {
         Stop-Probe 'TARGET_INSTANCE_MISMATCH' 3
     }
 
-    Add-Type -TypeDefinition @'
+    Add-Type -ReferencedAssemblies 'Accessibility.dll', 'System.dll' -TypeDefinition @'
 using System;
+using Accessibility;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text;
+
+public sealed class StartPageInventory {
+    public int windows, visible, buttons, nodes, errors, actionsInvoked;
+    public bool truncated;
+    public readonly List<string> win32 = new List<string>();
+    public readonly List<string> msaa = new List<string>();
+
+    private readonly Stopwatch clock = Stopwatch.StartNew();
+    private readonly int pid;
+    private readonly IntPtr root;
+    private delegate bool Visit(IntPtr hwnd, IntPtr data);
+    [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, Visit visit, IntPtr data);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out int owner);
+    [DllImport("user32.dll")] private static extern bool IsChild(IntPtr parent, IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool IsWindowEnabled(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hwnd);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr hwnd, StringBuilder text, int size);
+    [DllImport("user32.dll")] private static extern IntPtr GetMenu(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern int GetMenuItemCount(IntPtr menu);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+    private static extern int GetMenuString(IntPtr menu, uint index, StringBuilder text, int size, uint flags);
+    [DllImport("oleacc.dll")]
+    private static extern int AccessibleObjectFromWindow(IntPtr hwnd, uint id, ref Guid iid,
+        [MarshalAs(UnmanagedType.Interface)] out IAccessible obj);
+    [DllImport("oleacc.dll")]
+    private static extern int WindowFromAccessibleObject(IAccessible obj, out IntPtr hwnd);
+    [DllImport("oleacc.dll")]
+    private static extern int AccessibleChildren(IAccessible obj, int first, int count,
+        [Out, MarshalAs(UnmanagedType.LPArray, SizeParamIndex=2)] object[] children, out int obtained);
+
+    private StartPageInventory(IntPtr hwnd, int owner) { root = hwnd; pid = owner; }
+
+    private bool Owned(IntPtr hwnd) {
+        int owner;
+        return hwnd != IntPtr.Zero && GetWindowThreadProcessId(hwnd, out owner) != 0 &&
+            owner == pid && (hwnd == root || IsChild(root, hwnd));
+    }
+
+    private bool Ready() {
+        return Owned(root) && IsWindowVisible(root) && IsWindowEnabled(root) && !IsIconic(root);
+    }
+
+    private static readonly string[] Menus = { "Project", "Edit", "View", "Debug", "Tool", "General", "Help" };
+    private static void Remember(List<string> found, string text) {
+        if (String.IsNullOrEmpty(text) || text.Length > 32) return;
+        text = text.Replace("&", "").Replace(" ", "");
+        foreach (string menu in Menus) {
+            if ((text == menu || text == menu + "(" + menu[0] + ")") && !found.Contains(menu))
+                found.Add(menu);
+        }
+    }
+
+    private void StandardMenu() {
+        IntPtr menu = GetMenu(root);
+        if (menu == IntPtr.Zero) return;
+        int count = GetMenuItemCount(menu);
+        if (count < 0) { errors++; return; }
+        if (count > 64) truncated = true;
+        StringBuilder text = new StringBuilder(128);
+        for (uint i = 0; i < Math.Min(64, count); i++) {
+            if (GetMenuString(menu, i, text, text.Capacity, 0x400) > 0)
+                Remember(win32, text.ToString());
+        }
+    }
+
+    private bool WithinBudget() {
+        if (nodes < 500 && clock.ElapsedMilliseconds < 15000) return true;
+        truncated = true;
+        return false;
+    }
+
+    private void Walk(IAccessible obj, int id, int depth, IntPtr source) {
+        if (!WithinBudget()) return;
+        nodes++;
+        try {
+            IntPtr container;
+            if (id == 0) {
+                if (WindowFromAccessibleObject(obj, out container) != 0 || !Owned(container)) {
+                    errors++; return;
+                }
+                // Other HWNDs get their own pass; only descend into virtual children here.
+                if (container != source) return;
+            }
+            object role = obj.get_accRole(id);
+            if (!(role is int)) { errors++; return; }
+            if ((int)role == 12 || (int)role == 43) { // menu item or push button
+                object state = obj.get_accState(id);
+                if (state is int && ((int)state & 0x20018001) == 0)
+                    Remember(msaa, obj.get_accName(id));
+                return;
+            }
+            // Do not traverse lists of recent projects, trees, documents or text fields.
+            if (id != 0) return;
+            switch ((int)role) {
+                case 2: case 9: case 10: case 11: case 16: case 20: case 22: break;
+                default: return;
+            }
+            int count = obj.accChildCount;
+            if (count <= 0) return;
+            if (depth >= 6 || !WithinBudget()) { truncated = true; return; }
+            int take = Math.Min(count, 500 - nodes);
+            if (take < count) truncated = true;
+            object[] children = new object[take];
+            int obtained;
+            if (AccessibleChildren(obj, 0, take, children, out obtained) < 0) { errors++; return; }
+            if (obtained != take) truncated = true;
+            for (int i = 0; i < obtained && WithinBudget(); i++) {
+                IAccessible child = children[i] as IAccessible;
+                if (child != null) Walk(child, 0, depth + 1, source);
+                else if (children[i] is int && (int)children[i] > 0)
+                    Walk(obj, (int)children[i], depth + 1, source);
+                else errors++;
+            }
+        } catch (COMException) { errors++; }
+          catch (ArgumentException) { errors++; }
+          catch (NotImplementedException) { errors++; }
+    }
+
+    public static StartPageInventory Inspect(IntPtr hwnd, int pid) {
+        StartPageInventory result = new StartPageInventory(hwnd, pid);
+        if (!result.Ready()) throw new InvalidOperationException();
+        var handles = new List<IntPtr> { hwnd };
+        EnumChildWindows(hwnd, delegate(IntPtr child, IntPtr data) {
+            if (handles.Count >= 500 || result.clock.ElapsedMilliseconds >= 15000) {
+                result.truncated = true; return false;
+            }
+            if (result.Owned(child)) handles.Add(child);
+            return true;
+        }, IntPtr.Zero);
+        result.StandardMenu();
+        Guid iid = typeof(IAccessible).GUID;
+        var name = new StringBuilder(256);
+        foreach (IntPtr h in handles) {
+            if (!result.Owned(h)) { result.truncated = true; continue; }
+            result.windows++;
+            if (!IsWindowVisible(h)) continue;
+            result.visible++;
+            if (GetClassName(h, name, name.Capacity) == 0) { result.errors++; continue; }
+            string kind = name.ToString();
+            if (kind == "Button" || kind.StartsWith("WindowsForms10.BUTTON.")) result.buttons++;
+            if (!result.WithinBudget() || !IsWindowEnabled(h)) continue;
+            IAccessible obj;
+            if (AccessibleObjectFromWindow(h, 0xFFFFFFFC, ref iid, out obj) != 0 || obj == null) {
+                result.errors++; continue;
+            }
+            result.Walk(obj, 0, 0, h);
+        }
+        if (!result.Ready()) throw new InvalidOperationException();
+        return result;
+    }
+}
 
 public static class HaiwellReadOnlyProbe {
     [DllImport("kernel32.dll", SetLastError=true)]
@@ -125,6 +304,17 @@ public static class HaiwellReadOnlyProbe {
     if ($runnerIntegrity -ne $targetIntegrity) { Stop-Probe 'PRIVILEGE_MISMATCH' 2 }
     if ([HaiwellReadOnlyProbe]::InputDesktop() -ne 'Default') {
         Stop-Probe 'INPUT_DESKTOP_UNAVAILABLE' 4
+    }
+
+    if ($StartPage) {
+        Assert-StartPage $process
+        $root = $process.MainWindowHandle
+        $inventory = [StartPageInventory]::Inspect($root, $TargetProcessId)
+        Assert-StartPage $process
+        if ($root -ne $process.MainWindowHandle) { Stop-Probe 'EDITOR_WINDOW_CHANGED' 4 }
+        [pscustomobject]@{ native = $inventory } | ConvertTo-Json -Depth 4 -Compress
+        if ($inventory.win32.Count + $inventory.msaa.Count -eq 0) { exit 5 }
+        exit 0
     }
 
     Add-Type -AssemblyName UIAutomationClient

@@ -2,12 +2,12 @@
 
 [English](README.md) · [Roadmap](ROADMAP.md) · [Kontribusi](CONTRIBUTING.id.md) · [Keamanan](SECURITY.md)
 
-Periksa layar HMI lewat Model Context Protocol (MCP), atau gunakan program Windows terpisah untuk membuat dan menguji proyek latihan Weintek. Server bawaan tidak bisa mengendalikan editor. Kedua server tidak terhubung ke PLC atau HMI fisik.
+Periksa layar HMI lewat Model Context Protocol (MCP), buat kandidat ekspor offline Haiwell atau bangun proyek latihan Weintek di Windows. Server bawaan tidak bisa mengendalikan editor. Tidak ada server yang terhubung ke PLC atau HMI fisik.
 
 | Editor | Fungsi offline | Batas |
 | --- | --- | --- |
 | Weintek EasyBuilder Pro | Membuat proyek cMT3071 dari kosong, mengubah objek tertentu pada salinan, kompilasi dengan font, baca ulang properti dan simulasi lokal | Dengan pengawasan operator, hanya versi Inggris 6.10.01.371s. [Bukti native](docs/operations/weintek-offline.md) |
-| Haiwell SCADA | Membaca layar `.hwExport`, memeriksa tata letak dan membuat pratinjau | [Penulisan native ditunda](docs/operations/haiwell-native-probe.md) |
+| Haiwell SCADA | [Impor delapan layar rumah kaca atau enam lampu CP2E](examples/haiwell/README.id.md), periksa tata letak dan [buat ekspor CP2E](#haiwell-cp2e) | Operator melaporkan impor manual berhasil. Belum ada impor otomatis, simulasi terverifikasi atau data langsung. |
 | Omron NB-Designer | Membaca layar `.nbp` / `.whe` dan memeriksa tata letak | [Paket sumber](docs/operations/omron-nb-offline.md), bukan proyek NB yang sudah dikompilasi |
 
 Format Kinco, Delta DOPSoft dan Mitsubishi GT Designer3 belum didukung. Proyek ini belum dirilis. Simulasi yang berhasil bukan bukti bahwa mesin aman dijalankan.
@@ -23,9 +23,19 @@ Gunakan Python 3.10+ dari direktori utama proyek. Daftarkan **satu** perintah pe
 | Membaca dan memeriksa layar | `python -m hmi_agent` | `hmi_list_backends` dengan `{}` |
 | Pratinjau proyek latihan | `python -m hmi_agent.weintek_writer --process` | `weintek_preview_process` dengan `{}` |
 
-Keduanya menggunakan MCP `2025-06-18` melalui stdio dan menunggu masukan JSON-RPC, bukan koneksi peramban. `python -m pip install .` menyediakan perintah `multi-hmi-agent` dan `weintek-writer`. Pilih `.[render]` untuk PNG (Python 3.11+ dan Pillow 13+) atau `.[weintek]` untuk dependensi otomasi Windows. Perangkat lunak vendor tidak disertakan.
+Server menggunakan MCP `2025-06-18` melalui stdio dan menunggu masukan JSON-RPC, bukan koneksi peramban. `python -m pip install .` menyediakan perintah `multi-hmi-agent`, `haiwell-export` dan `weintek-writer`. Pilih `.[render]` untuk PNG dan ekspor Haiwell (Python 3.11+ dan Pillow 13+) atau `.[weintek]` untuk otomasi Windows. Perangkat lunak vendor tidak disertakan.
 
 Server pembaca juga menyediakan `hmi_read_project`, `hmi_check_layout` dan tiga tool Weintek untuk rencana enam lampu, pemeriksaan lampu dan jejak simulasi. Tool tersebut tidak membongkar berkas biner Weintek.
+
+## Haiwell CP2E
+
+**Untuk mencoba layar tanpa Python atau MCP**, ikuti [panduan impor bergambar untuk PC](examples/haiwell/README.id.md). Simpan proyek lokal `.hwdev` baru dahulu, lalu klik kanan **Display → Import** di pohon proyek. Dialog **Save As** tidak menampilkan berkas `.hwExport`.
+
+**Untuk membuat ulang layar lampu 1920×1080**, tambahkan `--pc-display` pada kedua peluncuran di bawah. Profil ini menghasilkan `Main_display.hwExport` dengan enam indikator internal tanpa task. Hilangkan opsi itu untuk versi putar ulang 1024×480.
+
+Jalankan `python -m hmi_agent.haiwell_writer --cp2e-source <direktori-absolut-contoh>` dengan [contoh bolak-balik](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/omron/cp2e-e20dr-a-six-lamps-ping-pong). Panggil `haiwell_preview_cp2e` dengan `{}`. Periksa enam label CIO, pengikatan internal `$Sim` dan periode task. Untuk satu ekspor, jalankan dengan `--allow-write --root <direktori-absolut-yang-sudah-ada>` di luar contoh PLC. Ulangi pratinjau, lalu panggil `haiwell_export_cp2e` dengan `{}`. Jika ekspor gagal, izin tersebut tetap terpakai.
+
+Untuk versi putar ulang, server memeriksa tujuh indikator baca-saja dan mengembalikan hash berkas. `tags.csv` mencatat delapan tag internal. `preview-lamp03.svg` adalah ilustrasi lampu 03, bukan tangkapan layar. Skrip `replay.task.js` memerlukan task siklik 100 ms dan **belum dijadwalkan** oleh XML. Uji 51 langkah secara offline dengan `node --test tests/haiwell_replay.test.cjs`. Uji tersebut tidak memverifikasi eksekusi skrip di Haiwell.
 
 ## Contoh tangki empat layar
 
@@ -60,7 +70,32 @@ Software yang teramati: HaiwellScada3 paket 3.50.1.19, executable Scada.Develop.
 
 ### Mengapa agen tidak mengendalikan editor Haiwell
 
-Manifest `Scada.Develop.exe` meminta `requireAdministrator`, jadi editor selalu berjalan High integrity, sedangkan agen Medium. Windows membatasi proses Medium dari membaca/menggerakkan UI proses High; UIA hanya mengembalikan root window. Pengguna memilih **jalur A**: agen menghasilkan file, pengguna mengimpor dan menjalankannya di editor. Runner inspeksi di bawah tetap tersedia sebagai alat diagnostik opsional; bukan bagian wajib jalur A.
+`Scada.Develop.exe` memerlukan hak Administrator. Agen biasa menolak pemeriksaan karena hak akses berbeda. Saat operator menjalankan UI Automation dengan hak setara pada 3.50.1.19, hasilnya 44 panel, dua jendela, dan nol kontrol yang bisa dioperasikan. [Riset akses native](outputs/haiwell-native-access.md) membedakan pemeriksaan ini dari penulisan proyek.
+
+### Memeriksa halaman awal berbahasa Inggris tanpa klik
+
+1. Buka satu editor uji 3.50.1.19 pada halaman awal tanpa proyek atau dialog. Jangan minimalkan atau gunakan editor selama pemeriksaan. Tinjau skrip dan cocokkan hash dengan salinan yang ditinjau. Di **Windows PowerShell 5.1** baru yang dibuka operator dengan hak setara editor, jalankan `.\tools\haiwell\Inspect-HaiwellEditor.ps1 -StartPage` dari folder repo, lalu tutup PowerShell. Skrip mengunci PID dan waktu mulai secara otomatis, lalu memeriksa executable, sesi, desktop, jendela dan judul. Jangan jalankan MCP sebagai Administrator atau mengubah kebijakan Windows.
+2. Hasil `native` hanya berisi jumlah dan label yang dikenal dari menu standar serta MSAA. Exit 0 berarti label teramati, 5 berarti tidak ditemukan. Keduanya bukan bukti tombol bisa ditekan. `errors` atau `truncated` menandakan hasil parsial. Batas: 500 HWND, 500 simpul aksesibilitas, kedalaman 6, pemeriksaan waktu antar-panggilan 15 detik. Panggilan sinkron bisa macet.
+3. Opsional: potong **hanya** baris menu menjadi PNG lokal tepercaya (tinggi 12–128 px, rasio minimal 6:1, lebar maksimal 4096 px dan ukuran maksimal 512 KiB). Di Windows PowerShell biasa jalankan `.\tools\haiwell\Read-HaiwellMenu.ps1 -MenuPng 'C:\work\menu.png'`. Perlu OCR bahasa Inggris Windows. Skrip tidak merekam layar dan hanya menghasilkan label `ocr` yang dikenal. Exit 5 berarti tidak ada label, 6 berarti masukan tidak valid atau OCR tidak tersedia/gagal.
+4. Kirim salah satu objek JSON atau gabungkan kedua kuncinya ke `haiwell_assess_start_page` di server stdio bawaan. Jangan kirim laporan UIA, lokasi file, gambar atau objek error. Kecocokan label tidak membuktikan kesamaan sesi, target klik atau izin tulis.
+
+### Uji menu dengan pendampingan operator (bukan perintah MCP)
+
+Tinjau `tools/haiwell/Test-HaiwellProjectMenu.ps1` beserta skrip inspeksi di folder yang sama pada salinan tepercaya. Gunakan Windows PowerShell 5.1 baru dengan hak setara editor. Buka satu halaman awal kosong 3.50.1.19 berbahasa Inggris tanpa proyek. Jalankan `.\tools\haiwell\Test-HaiwellProjectMenu.ps1` untuk memeriksa selector Project saja. Untuk uji dengan izin eksplisit pilih **satu** mode: `-Mode OpenMenu` membuka Project dan memeriksa submenu, sedangkan `-Mode OpenDialog` melanjutkan ke New project. Mulai setiap pengujian dari halaman kosong dan shell baru.
+
+Saat muncul `2/4`, klik sekali bagian kosong bilah judul Haiwell dalam 45 detik lalu jangan gunakan PC sampai hasil keluar. Skrip tidak mengambil alih fokus. Skrip memerlukan dua detik tanpa input, pemilik jendela yang sesuai, menu pendamping, dan satu target MSAA aktif. Skrip tidak menekan OK. Periksa kode hasil sebelum menutup menu atau menekan **Cancel** sendiri. Jika gagal, periksa tampilan sebelum mengambil tindakan; jangan mengulangi aksi yang mungkin sudah terjadi. Panggilan sinkron bisa macet. Tidak ada klik koordinat, injeksi tombol, penulisan proyek, atau perintah perangkat.
+
+### Proyek PC offline dengan pendampingan operator
+
+Dari halaman awal kosong berbahasa Inggris, tinjau `tools/haiwell/New-HaiwellOfflinePC.ps1` dan dua skrip pendukung yang diperiksa hashnya. Gunakan proses Windows PowerShell 5.1 baru setiap kali. **Semua mode membuka dialog.** Pada `2/4`, aktifkan editor sekali seperti di atas, lalu jangan gunakan PC hingga hasil JSON keluar. Runner tidak menerima lokasi file, perintah bebas atau konfigurasi koneksi.
+
+- `-Mode Inspect` (bawaan): laporkan jenis kontrol dan label yang dikenal tanpa mengedit kolom.
+- `-Mode Configure`: pilih PC, 1920x1080, sudut 0 dan nama `CP2E_Ping_Pong_Offline`. Akses LAN harus sudah mati. Baca ulang kolom lalu berhenti sebelum OK.
+- `-Mode Create` masih eksperimental. Hanya dengan izin membuat proyek uji, baca ulang profil sebelum satu percobaan OK. Exit 7 meminta pemeriksaan operator, **bukan pengulangan**. Setelah percobaan konfirmasi otomatis, profil sempat menunjukkan B7H. Kolom dialog yang sesuai atau nama file sementara bukan bukti proyek sudah benar.
+
+**Jalur terverifikasi:** gunakan `Configure`, periksa kelima nilai di layar, lalu konfirmasikan New project sendiri. Tinjau **Font replacement** bila muncul. Jangan memasang font atau menyetujui perubahan global. Pilih Cancel jika muncul **Add device**. Periksa **Project profile**: `CP2E_Ping_Pong_Offline`, PC, 1920×1080, lokal saja, tanpa perangkat. Haiwell dapat menulis data sementara. Runner tidak memilih perangkat, menghubungkan, menyimpan, menimpa, mengompilasi, atau menyimulasikan proyek.
+
+Alat operator lokal ini terpisah dari MCP. Verifikasi kolom dialog bukan bukti proyek sudah tersimpan dan dibuka ulang.
 
 ## Jalur A
 
@@ -68,7 +103,7 @@ Manifest `Scada.Develop.exe` meminta `requireAdministrator`, jadi editor selalu 
 - `examples/haiwell/Haiwell_Conveyor_Test/tags.csv` — 13 tag internal.
 - `tools/haiwell/hwexport.py` — pembaca `.hwExport` read-only: `python3 tools/haiwell/hwexport.py file.hwExport`.
 
-Generator `.hwExport` sengaja belum dibuat. Semua 80 file bawaan Haiwell tidak berisi variable group atau task, sehingga field wajibnya belum diketahui. Langkah seed di [haiwell-path-a-import.md](docs/operations/haiwell-path-a-import.md) memberi contoh nyata dari editor Anda.
+Conveyor masih membutuhkan [ekspor seed](docs/operations/haiwell-path-a-import.md). Tidak satu pun dari 80 layar bawaan memperlihatkan cara editor mengekspor grup variabel atau task. Kandidat CP2E belum membuktikan format tersebut.
 
 ## Runner inspeksi sekali jalan
 

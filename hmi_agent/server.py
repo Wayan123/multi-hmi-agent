@@ -13,6 +13,7 @@ import sys
 import traceback
 
 from . import __doc__ as PACKAGE_DOC, __version__
+from . import haiwell_access
 from .backends import UnsupportedProject, list_backends, read_project
 from .checks import check_project
 from .render import render
@@ -22,6 +23,7 @@ PROTOCOL = "2025-06-18"
 READ_ONLY = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
 
 TOOLS = [
+    haiwell_access.TOOL,
     {
         "name": "weintek_trainer",
         "description": "Get offline cMT3071 six-lamp authoring inputs and EasyBuilder Pro macro. Does not start the editor or write projects.",
@@ -104,6 +106,8 @@ def _check(arguments: dict) -> dict:
 
 
 def _call(name: str, arguments: dict) -> dict:
+    if name == haiwell_access.TOOL["name"]:
+        return haiwell_access.assess(arguments)
     if name.startswith("weintek_"):
         if name == "weintek_trainer" and not arguments:
             return trainer()

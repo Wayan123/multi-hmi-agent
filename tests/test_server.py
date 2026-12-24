@@ -50,6 +50,32 @@ class McpServerTests(unittest.TestCase):
         for tool in tools.values():
             self.assertTrue(tool["annotations"]["readOnlyHint"])
 
+    def test_haiwell_observations_are_not_editor_authority(self):
+        self.handshake()
+        def inspect(**args):
+            return self.rpc("tools/call", {"name": "haiwell_assess_start_page", "arguments": args})["result"]
+
+        native = {"windows": 46, "visible": 40, "buttons": 2, "nodes": 12, "errors": 0,
+                  "truncated": False, "actionsInvoked": 0, "win32": [], "msaa": ["Project", "Edit"]}
+        visual = inspect(ocr=["Project", "Help"])["structuredContent"]
+        self.assertEqual(visual["evidence"], "visual_only")
+        self.assertEqual(visual["agreement"], [])
+        self.assertEqual(inspect(native=dict(native, msaa=[]))["structuredContent"]["evidence"], "no_menu")
+        partial = inspect(native=dict(native, truncated=True), ocr=["Project", "Help"])["structuredContent"]
+        self.assertEqual(partial["agreement"], ["Project"])
+        self.assertTrue(partial["partial"])
+        self.assertFalse(partial["invocation_verified"])
+        self.assertEqual(inspect(native=native)["structuredContent"]["evidence"], "native_labels")
+        for bad in ({}, {"path": "PRIVATE"}, {"ocr": ["Project", "Project"]}, {"ocr": [["PRIVATE"]]},
+                    {"native": dict(native, actionsInvoked=False)}, {"native": dict(native, actionsInvoked=1)},
+                    {"native": dict(native, visible=47)}, {"native": dict(native, nodes=0)},
+                    {"native": dict(native, pid=123)}, {"native": dict(native, msaa=["PRIVATE"])}):
+            with self.subTest(bad=bad):
+                result = inspect(**bad)
+                self.assertTrue(result["isError"])
+                self.assertNotIn("PRIVATE", str(result))
+        self.assertEqual(self.rpc("ping")["result"], {})
+
     def test_weintek_offline_contract_over_stdio(self):
         self.handshake()
         def call(name, arguments):
