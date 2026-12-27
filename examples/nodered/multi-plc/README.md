@@ -190,6 +190,7 @@ Pressure valid,W0.01,BOOL,,,,,,
 ```
 
 - While the bit is off, the page shows **Not valid** and the raw value instead of the scaled value. It does the same when the bit itself could not be read.
+- If the bit is off for only one update, the page keeps the last valid value. Some ladders, such as the XY-MD02 examples, turn the bit off during every request to a healthy sensor. A real failure therefore shows one update (0.5 s) later. If the bit stays off for longer than one update each time, the page still switches between the value and **Not valid**.
 - The bit must be a `BOOL` signal of the same list, and on must mean valid.
 - If the PLC protocol cannot read the bit at all, the value is left out of the page. The build names both signals.
 - The value and its bit can come from different requests, so a change can show one update (0.5 s) late.

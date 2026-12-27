@@ -190,6 +190,7 @@ Tekanan valid,W0.01,BOOL,,,,,,
 ```
 
 - Selama bit itu mati, halaman menampilkan **Not valid** dan nilai mentahnya, bukan nilai berskala. Hal yang sama berlaku bila bit itu sendiri tidak terbaca.
+- Bila bit itu mati hanya selama satu pembaruan, halaman mempertahankan nilai valid terakhir. Sebagian ladder, seperti contoh XY-MD02, mematikan bit itu di setiap permintaan ke sensor yang sehat. Karena itu, kerusakan sungguhan terlihat satu pembaruan (0,5 detik) lebih lambat. Bila bit itu setiap kali mati lebih lama dari satu pembaruan, halaman tetap bergantian menampilkan nilainya dan **Not valid**.
 - Bit itu harus berupa sinyal `BOOL` di daftar yang sama, dan nyala harus berarti valid.
 - Bila protokol PLC sama sekali tidak bisa membaca bit itu, nilainya tidak dimasukkan ke halaman. Pesan pembuatan menyebut kedua sinyal.
 - Nilai dan bitnya bisa berasal dari permintaan yang berbeda, jadi perubahan bisa terlihat terlambat satu pembaruan (0,5 detik).
