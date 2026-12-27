@@ -113,6 +113,45 @@ Jika sertifikat PLC diganti, HMI berhenti login dan menampilkan **The PLC certif
 
 Tanpa user, HMI tersambung secara anonim dan tanpa enkripsi. Pakai cara ini hanya untuk runtime uji yang terpisah.
 
+## Menampilkan sinyal Anda sendiri
+
+Halaman Lines hanya cocok untuk ladder start dan stop dari contoh. Untuk program lain, buat halaman dari daftar sinyal. Halaman ini menampilkan nilai terkini setiap sinyal dan tidak pernah menulis ke PLC.
+
+1. Simpan daftarnya sebagai berkas CSV. Sebagian besar `signals.csv` dari [multi-plc-agent](https://github.com/Wayan123/multi-plc-agent/tree/main/examples) bisa langsung dipakai. Daftar Siemens yang hanya berisi simbol data block tidak bisa.
+
+   ```csv
+   signal,reference,data_type,role,unit,description
+   Motor,Y0,BOOL,output,,Motor konveyor
+   Level,D100,INT,,mm,Level tangki
+   ```
+
+2. Periksa daftarnya. Langkah ini tidak menulis apa pun. Hasilnya menunjukkan sinyal mana yang tidak bisa dibaca, beserta alasannya:
+
+   ```sh
+   node signals.mjs delta=signals.csv
+   ```
+
+3. Tulis flow ke berkas baru. Anda bisa menambahkan PLC lain, masing-masing dengan satu daftar:
+
+   ```sh
+   node signals.mjs delta=signals.csv siemens=press.csv --out live-flows-hall1.json
+   ```
+
+4. Isi `HMI_FLOWS=live-flows-hall1.json` dan alamat PLC di `.env`, jalankan `npm start`, lalu buka <http://127.0.0.1:1880/dashboard/signals>. `GET /api/signals` memberikan data yang sama dalam JSON.
+5. Cocokkan nilainya dengan monitor online di perangkat lunak PLC Anda. Alamat yang salah bisa terlihat seperti nilai yang benar.
+
+Agen AI bisa mengerjakan langkah 2 dan 3 dengan tool MCP `nodered_build_flows` dari [repositori ini](../../../README.id.md).
+
+| PLC di perintah | Alamat |
+| --- | --- |
+| `siemens` | `I0.0`, `Q0.0`, `M0.0`, `IW96`, `MD20`, `DB1.DBX0.0`, `DB1.DBW2`. Simbol dan data block teroptimasi tidak bisa |
+| `omron` | `0.00`, `W0.01`, `H`, `A`, dan `D`, dengan atau tanpa nomor bit |
+| `mitsubishi` | `X`, `Y`, `M`, `D`. Timer dan counter tidak bisa |
+| `delta` | `X`, `Y`, `M`, `D`, serta kontak `T` dan `C` |
+| `codesys`, `sysmac`, `twincat` | Nama variabel. Terbitkan variabelnya dan atur login seperti dijelaskan di atas |
+
+Tipe data: `BOOL`, `INT`, `UINT`, `WORD`, `DINT`, `UDINT`, `DWORD`, dan `REAL`. Satu daftar bisa berisi 500 sinyal. Selain lewat OPC UA, satu alamat yang ditolak PLC menghentikan semua nilai dari PLC itu; log Node-RED menyebut pembacaan mana yang gagal.
+
 HMI hanya bisa dibuka dari komputer ini. Untuk membukanya di jaringan, isi `HMI_BIND`, `HMI_USER`, dan `HMI_PASSWORD_HASH` di `.env`; tanpa login, HMI menolak dijalankan. Login dikirim lewat HTTP biasa, jadi pasang proxy HTTPS di depannya. Isi `HMI_EDITOR=0` di komputer operator.
 
 Untuk mengubah alamat atau halaman, sunting `plcs.json`, `src/engine.js`, atau `src/ui`, lalu jalankan `npm run build`. Perubahan yang Anda deploy lewat editor flow akan tertimpa oleh build berikutnya.
@@ -120,6 +159,7 @@ Untuk mengubah alamat atau halaman, sunting `plcs.json`, `src/engine.js`, atau `
 ## Yang sudah diuji
 
 - `npm test` menjalankan Node-RED dengan flow yang diterbitkan dan membaca ketujuh PLC lewat node PLC asli. Tes ini memeriksa setiap bit status, urutan start, trip karena guard, dan pemulihan setelah jaringan putus. Tes ini lulus di Windows dengan Node.js 24.15 dan di Linux (WSL) dengan Node.js 22.22.
+- Untuk daftar sinyal, `npm test` juga membaca angka positif dan negatif 16 dan 32 bit, nilai `REAL`, dan alamat oktal lewat Node-RED, dari simulator S7comm, FINS, MC protocol, Modbus TCP, dan OPC UA. Belum ada daftar yang dibaca dari PLC sungguhan.
 - Halaman diperiksa di Chromium pada lebar 1600 px dan 390 px.
 - **CODESYS Control Win V3 x64 3.5.21.0**, 27 Desember 2026, dengan user management aktif: HMI login lewat koneksi terenkripsi sebagai user grup **Watch** dan membaca runtime asli yang menjalankan [contoh 01](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/codesys/01-digital-interlock). Status yang tampil dan kedelapan variabel cocok dengan runtime dalam 14 langkah, termasuk jeda start 3 detik, trip karena guard dan E-stop, serta tidak ada restart saat Start ditahan. Runtime menolak semua penulisan oleh user ini. Kata sandi yang salah, sertifikat PLC yang tidak dikenal, dan HMI yang belum dipercaya masing-masing menampilkan pesannya sendiri. HMI tersambung lagi 6 detik setelah runtime yang dimatikan dihidupkan kembali. Ulangi langkahnya dengan [check-live.mjs](check-live.mjs).
 - Pada uji itu, sertifikat dibuat dan dipercaya sebagai berkas di folder runtime, dan user ditambahkan lewat skrip. Langkah Security Screen di atas mengikuti dokumentasi CODESYS dan belum dijalankan.

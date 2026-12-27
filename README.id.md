@@ -12,7 +12,7 @@ Periksa layar HMI lewat Model Context Protocol (MCP), buat kandidat ekspor offli
 
 Format Kinco, Delta DOPSoft dan Mitsubishi GT Designer3 belum didukung. Proyek ini belum dirilis. Simulasi yang berhasil bukan bukti bahwa mesin aman dijalankan.
 
-**Node-RED:** [Satu HMI web untuk tujuh PLC](examples/nodered/multi-plc/README.id.md) (Siemens, dua keluarga Omron, Mitsubishi, Delta, CODESYS, dan Beckhoff). Ini contoh terpisah, bukan tool MCP. Contoh ini hanya membaca. Sudah diperiksa dengan runtime CODESYS Control Win, usermode runtime TwinCAT, dan simulator yang disertakan, belum dengan hardware PLC.
+**Node-RED:** [Satu HMI web untuk tujuh PLC](examples/nodered/multi-plc/README.id.md) (Siemens, dua keluarga Omron, Mitsubishi, Delta, CODESYS, dan Beckhoff). HMI ini hanya membaca. Anda juga bisa [menampilkan sinyal Anda sendiri](examples/nodered/multi-plc/README.id.md#menampilkan-sinyal-anda-sendiri) dari daftar CSV, lewat perintah atau tool MCP `nodered_build_flows`. Sudah diperiksa dengan runtime CODESYS Control Win, usermode runtime TwinCAT, dan simulator yang disertakan, belum dengan hardware PLC.
 
 [![Dashboard Node-RED dengan tujuh line PLC simulasi](examples/nodered/multi-plc/lines.png)](examples/nodered/multi-plc/README.id.md)
 
@@ -25,11 +25,12 @@ Gunakan Python 3.10+ dari direktori utama proyek. Daftarkan **satu** perintah pe
 | Tujuan | Perintah | Panggilan pertama |
 | --- | --- | --- |
 | Membaca dan memeriksa layar | `python -m hmi_agent` | `hmi_list_backends` dengan `{}` |
+| Membuat halaman Node-RED dari daftar sinyal | `python -m hmi_agent --nodered-output <folder yang sudah ada>` | `nodered_build_flows` dengan `{"lists": {"delta": "signals.csv"}}` |
 | Pratinjau proyek latihan | `python -m hmi_agent.weintek_writer --process` | `weintek_preview_process` dengan `{}` |
 
 Server menggunakan MCP `2025-06-18` melalui stdio dan menunggu masukan JSON-RPC, bukan koneksi peramban. `python -m pip install .` menyediakan perintah `multi-hmi-agent`, `haiwell-export` dan `weintek-writer`. Pilih `.[render]` untuk PNG dan ekspor Haiwell (Python 3.11+ dan Pillow 13+) atau `.[weintek]` untuk otomasi Windows. Perangkat lunak vendor tidak disertakan.
 
-Server pembaca juga menyediakan `hmi_read_project`, `hmi_check_layout` dan tiga tool Weintek untuk rencana enam lampu, pemeriksaan lampu dan jejak simulasi. Tool tersebut tidak membongkar berkas biner Weintek.
+Server pembaca juga menyediakan `hmi_read_project`, `hmi_check_layout` dan tiga tool Weintek untuk rencana enam lampu, pemeriksaan lampu dan jejak simulasi. Tool tersebut tidak membongkar berkas biner Weintek. Tanpa `--nodered-output`, `nodered_build_flows` hanya memeriksa daftar. Tool ini membutuhkan Node.js 22.9 atau lebih baru dan salinan repositori ini.
 
 ## Haiwell CP2E
 

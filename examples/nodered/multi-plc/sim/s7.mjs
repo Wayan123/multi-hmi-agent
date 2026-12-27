@@ -1,11 +1,11 @@
-// S7comm over ISO-on-TCP: connect, set up communication and read variables in the I and Q areas.
+// S7comm over ISO-on-TCP: connect, set up communication and read variables in the I, Q, M and DB areas.
 import { tcpServer } from './tcp.mjs'
 
-const AREAS = { 0x81: 'I', 0x82: 'Q' }
+const AREAS = { 0x81: 'I', 0x82: 'Q', 0x83: 'M', 0x84: 'DB' }
 const wrap = s7 => Buffer.concat([Buffer.from([3, 0, 0, s7.length + 7, 2, 0xf0, 0x80]), s7])
 
 function readItem (plc, item) {
-  const [size, count, area, address] = [item[3], item.readUInt16BE(4), AREAS[item[8]], item.readUIntBE(9, 3)]
+  const [size, count, area, address] = [item[3], item.readUInt16BE(4), AREAS[item[8]] === 'DB' ? `DB${item.readUInt16BE(6)}.` : AREAS[item[8]], item.readUIntBE(9, 3)]
   if (!area) return Buffer.from([0x05, 0, 0, 0])
   if (size === 1) return Buffer.from([0xff, 0x03, 0, 1, +plc.at(`${area}${address >> 3}.${address & 7}`)])
   const bytes = Buffer.alloc(count)

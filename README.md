@@ -12,7 +12,7 @@ Inspect HMI screens through the Model Context Protocol (MCP), generate a Haiwell
 
 Kinco, Delta DOPSoft and Mitsubishi GT Designer3 formats are not supported. This is pre-release software. A working simulation is not proof of safe machine behavior.
 
-**Node-RED:** [One web HMI for seven PLCs](examples/nodered/multi-plc/README.md) (Siemens, two Omron families, Mitsubishi, Delta, CODESYS and Beckhoff). It is a separate example, not an MCP tool. It reads only. It was checked against a CODESYS Control Win runtime, a TwinCAT usermode runtime and the included simulators, not against PLC hardware.
+**Node-RED:** [One web HMI for seven PLCs](examples/nodered/multi-plc/README.md) (Siemens, two Omron families, Mitsubishi, Delta, CODESYS and Beckhoff). It reads only. You can also [show your own signals](examples/nodered/multi-plc/README.md#show-your-own-signals) from a CSV list, by command or with the MCP tool `nodered_build_flows`. It was checked against a CODESYS Control Win runtime, a TwinCAT usermode runtime and the included simulators, not against PLC hardware.
 
 [![Node-RED dashboard with seven simulated PLC lines](examples/nodered/multi-plc/lines.png)](examples/nodered/multi-plc/README.md)
 
@@ -25,11 +25,12 @@ From this checkout with Python 3.10+, start **one** stdio server per MCP client 
 | Use | Command | First MCP call |
 | --- | --- | --- |
 | Read and check screens | `python -m hmi_agent` | `hmi_list_backends` with `{}` |
+| Build a Node-RED page from a signal list | `python -m hmi_agent --nodered-output <existing folder>` | `nodered_build_flows` with `{"lists": {"delta": "signals.csv"}}` |
 | Preview a Weintek trainer | `python -m hmi_agent.weintek_writer --process` | `weintek_preview_process` with `{}` |
 
 The servers use MCP `2025-06-18` over stdio. They wait for JSON-RPC input, not a browser connection. For an installed CLI, `python -m pip install .` exposes `multi-hmi-agent`, `haiwell-export` and `weintek-writer`. Optional extras: `.[render]` for PNG output and Haiwell export (Python 3.11+ and Pillow 13+) or `.[weintek]` for Windows automation. Vendor software is not included.
 
-The reader also provides `hmi_read_project`, `hmi_check_layout` and three Weintek tools for the six-lamp reference plan, lamp observations and trace checks. These tools do not read proprietary Weintek binaries.
+The reader also provides `hmi_read_project`, `hmi_check_layout` and three Weintek tools for the six-lamp reference plan, lamp observations and trace checks. These tools do not read proprietary Weintek binaries. Without `--nodered-output`, `nodered_build_flows` only checks the lists. It needs Node.js 22.9 or later and this checkout.
 
 ## Haiwell CP2E
 

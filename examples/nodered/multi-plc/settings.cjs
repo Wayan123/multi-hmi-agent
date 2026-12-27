@@ -40,7 +40,7 @@ function opcuaServer (plc) {
   return { endpoint, user, password, thumbprint }
 }
 for (const plc of plcs) {
-  if (!flows.includes(plc.example)) {
+  if (!flows.includes(plc.hostEnv)) {
     delete env[`${plc.id.toUpperCase()}_PASSWORD`]
     continue
   }

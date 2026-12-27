@@ -31,11 +31,11 @@ export async function serveOpcua (plc, port, config, dataDir, login) {
       organizedBy: root,
       nodeId: `${config.nodePrefix}${name}`.replace(/^nsu?=[^;]+;/, ''),
       browseName: name,
-      dataType: 'Boolean',
+      dataType: config.types?.[tag] || 'Boolean',
       accessLevel: 'CurrentRead',
       userAccessLevel: 'CurrentRead',
       minimumSamplingInterval: 100,
-      value: { get: () => plc.online ? new Variant({ dataType: DataType.Boolean, value: plc.bits[tag] }) : StatusCodes.BadNoCommunication }
+      value: { get: () => plc.online ? new Variant({ dataType: DataType[config.types?.[tag] || 'Boolean'], value: plc.bits[tag] }) : StatusCodes.BadNoCommunication }
     })
   }
   await server.start()

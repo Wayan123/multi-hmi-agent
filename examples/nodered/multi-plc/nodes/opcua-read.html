@@ -5,6 +5,7 @@
     defaults: {
       name: { value: '' },
       server: { value: 'codesys', required: true },
+      partial: { value: false },
       interval: { value: 0.5, required: true, validate: RED.validators.number() },
       items: { value: [] }
     },
@@ -27,6 +28,7 @@
   <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
   <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
   <div class="form-row"><label for="node-input-interval">Every (s)</label><input type="text" id="node-input-interval"></div>
+  <div class="form-row"><label for="node-input-partial">Missing</label><input type="checkbox" id="node-input-partial" style="width:auto"> Read the other variables when the PLC hides some</div>
   <div class="form-row"><label for="node-input-list">Variables</label><textarea id="node-input-list" rows="9" style="width:70%" spellcheck="false"></textarea></div>
 </script>
 <script type="text/html" data-help-name="opcua read">

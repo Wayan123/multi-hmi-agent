@@ -45,7 +45,7 @@ module.exports = function (RED) {
           if (reported) node.log('Connected')
           reported = ''
           while (!stopped) {
-            const values = await session.read(items.map(item => item.nodeId))
+            const values = await session.read(items.map(item => item.nodeId), config.partial)
             node.send([{ payload: Object.fromEntries(items.map((item, i) => [item.tag, values[i]])) }, null])
             await sleep(Number(config.interval) * 1000)
           }

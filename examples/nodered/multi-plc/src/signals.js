@@ -1,0 +1,33 @@
+// Signal page state. signals.mjs copies this file into the "Signals" function node.
+// Pure functions: every call receives the time, so the tests control the clock.
+const STALE_MS = 3000 // no sample for this long: the values are not live and are hidden
+const PROBLEM_MS = 60 * 1000 // the PLC node repeats a problem on every retry
+
+const usable = value => typeof value === 'boolean' || Number.isFinite(value)
+
+/** Store one poll result. A sample without any usable value is refused, so it ages into "no data". */
+function sample (state, id, values, now) {
+  if (values && Object.values(values).some(usable)) state[id] = { values, at: now, problem: null }
+}
+
+/** A cause found by the PLC node, such as a refused login. Shown until data arrives. */
+function problem (state, id, { reason, action }, now) {
+  state[id] = { values: null, at: 0, ...state[id], problem: { reason, action, at: now } }
+}
+
+function view (state, configs, now) {
+  const plcs = configs.map(({ signals, ...config }) => {
+    const { values, at, problem: found } = state[config.id] || {}
+    const live = !!at && now - at <= STALE_MS
+    const cause = found && now - found.at < PROBLEM_MS ? found : { reason: 'No valid data from the PLC', action: 'Check power, network, PLC address and the signal list.' }
+    return {
+      ...config, live, age: at ? now - at : null,
+      reason: live ? null : cause.reason,
+      action: live ? null : cause.action,
+      signals: signals.map(({ key, ...signal }) => ({ ...signal, value: live && usable(values[key]) ? values[key] : null }))
+    }
+  })
+  return { now, plcs }
+}
+
+if (typeof module !== 'undefined') module.exports = { sample, problem, view }

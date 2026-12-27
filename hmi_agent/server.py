@@ -1,19 +1,21 @@
 """Read-only MCP server over stdio (JSON-RPC 2.0, one message per line).
 
 Standard library only, so it runs without installing an MCP SDK. It never
-writes to a vendor project: the only files it creates are renders under
-`out_dir` (default: ./outputs/renders inside the current working directory).
+writes to a vendor project. It creates renders under `out_dir` (default:
+./outputs/renders inside the current working directory) and, only when started
+with --nodered-output, new Node-RED flow files in that folder.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path
 import sys
 import traceback
 
 from . import __doc__ as PACKAGE_DOC, __version__
-from . import haiwell_access
+from . import haiwell_access, nodered
 from .backends import UnsupportedProject, list_backends, read_project
 from .checks import check_project
 from .render import render
@@ -81,6 +83,7 @@ TOOLS = [
             "required": ["path"], "additionalProperties": False,
         },
     },
+    nodered.TOOL,
 ]
 for tool in TOOLS:
     tool["annotations"] = READ_ONLY
@@ -122,6 +125,8 @@ def _call(name: str, arguments: dict) -> dict:
         return read_project(arguments["path"]).to_dict()
     if name == "hmi_check_layout":
         return _check(arguments)
+    if name == nodered.TOOL["name"]:
+        return nodered.build(arguments)
     raise KeyError(name)
 
 
@@ -160,6 +165,14 @@ def handle(message: dict) -> dict | None:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(prog="multi-hmi-agent", description="Read-only MCP server over stdio.", allow_abbrev=False)
+    parser.add_argument("--nodered-output", type=Path, metavar="FOLDER", help="Existing folder where nodered_build_flows may create new flow files")
+    folder = parser.parse_args().nodered_output
+    if folder:
+        if not folder.is_dir():
+            parser.error(f"{folder} is not an existing folder")
+        nodered.output_dir = folder.resolve()
+        nodered.TOOL["annotations"] = {**READ_ONLY, "readOnlyHint": False, "idempotentHint": False}
     for line in sys.stdin:
         if not line.strip():
             continue

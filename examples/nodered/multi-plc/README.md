@@ -113,6 +113,45 @@ If you replace the PLC certificate, the HMI stops logging in and shows **The PLC
 
 Without a user, the HMI connects anonymously and without encryption. Use this only with a separate test runtime.
 
+## Show your own signals
+
+The Lines page expects the start and stop ladder of the examples. For any other program, build a page from a signal list. It shows each signal with its live value and never writes to the PLC.
+
+1. Save the list as a CSV file. Most `signals.csv` files of [multi-plc-agent](https://github.com/Wayan123/multi-plc-agent/tree/main/examples) work as they are. The Siemens lists with only data block symbols do not.
+
+   ```csv
+   signal,reference,data_type,role,unit,description
+   Motor,Y0,BOOL,output,,Conveyor motor
+   Level,D100,INT,,mm,Tank level
+   ```
+
+2. Check the list. This writes nothing. It shows which signals cannot be read, and why:
+
+   ```sh
+   node signals.mjs delta=signals.csv
+   ```
+
+3. Write the flows to a new file. You can add more PLCs, one list each:
+
+   ```sh
+   node signals.mjs delta=signals.csv siemens=press.csv --out live-flows-hall1.json
+   ```
+
+4. Set `HMI_FLOWS=live-flows-hall1.json` and the addresses of the PLCs in `.env`, run `npm start` and open <http://127.0.0.1:1880/dashboard/signals>. `GET /api/signals` returns the same data as JSON.
+5. Compare the values with the online monitor of your PLC software. A wrong address can look like a valid value.
+
+An AI agent can do steps 2 and 3 with the MCP tool `nodered_build_flows` of [this repository](../../../README.md).
+
+| PLC in the command | Addresses |
+| --- | --- |
+| `siemens` | `I0.0`, `Q0.0`, `M0.0`, `IW96`, `MD20`, `DB1.DBX0.0`, `DB1.DBW2`. No symbols or optimized data blocks |
+| `omron` | `0.00`, `W0.01`, `H`, `A` and `D` with or without a bit number |
+| `mitsubishi` | `X`, `Y`, `M`, `D`. No timers or counters |
+| `delta` | `X`, `Y`, `M`, `D`, and the contacts of `T` and `C` |
+| `codesys`, `sysmac`, `twincat` | Variable names. Publish them and set up the login as described above |
+
+Data types: `BOOL`, `INT`, `UINT`, `WORD`, `DINT`, `UDINT`, `DWORD` and `REAL`. A list can have 500 signals. Except over OPC UA, one address that the PLC rejects stops all values of that PLC; the Node-RED log names the read that failed.
+
 The HMI listens on this computer only. To open it on the network, set `HMI_BIND`, `HMI_USER` and `HMI_PASSWORD_HASH` in `.env`; it refuses to start without a login. The login is sent over plain HTTP, so put an HTTPS proxy in front of it. Set `HMI_EDITOR=0` on an operator station.
 
 To change addresses or pages, edit `plcs.json`, `src/engine.js` or `src/ui`, then run `npm run build`. If you deploy changes in the flow editor instead, the next build overwrites them.
@@ -120,6 +159,7 @@ To change addresses or pages, edit `plcs.json`, `src/engine.js` or `src/ui`, the
 ## What was tested
 
 - `npm test` starts Node-RED with the published flows and reads all seven PLCs through the real PLC nodes. It checks every status bit, the start sequence, a guard trip and recovery after a dropped network. It passed on Windows with Node.js 24.15 and on Linux (WSL) with Node.js 22.22.
+- For signal lists, `npm test` also reads positive and negative numbers of 16 and 32 bits, `REAL` values and octal addresses through Node-RED, from simulators of S7comm, FINS, MC protocol, Modbus TCP and OPC UA. No list was read from a real PLC.
 - The pages were checked in Chromium at 1600 px and 390 px.
 - **CODESYS Control Win V3 x64 3.5.21.0**, 2026-12-27, with user management on: the HMI logged in over an encrypted connection as a user of the **Watch** group and read the native runtime running [example 01](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/codesys/01-digital-interlock). The displayed states and all eight variables matched the runtime in 14 steps, including the 3 s start delay, the guard and E-stop trips and no restart with Start held. The runtime refused every write by this user. A wrong password, an unknown PLC certificate and an untrusted HMI each showed their own message. The HMI reconnected 6 s after the stopped runtime was started again. Repeat the steps with [check-live.mjs](check-live.mjs).
 - In that test, the certificates were created and trusted as files in the runtime folder, and the user was added by script. The Security Screen steps above follow the CODESYS documentation and were not run.

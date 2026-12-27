@@ -117,11 +117,12 @@ async function connect ({ endpoint, user, password, thumbprint = '', pkiFolder }
 async function openReader (options) {
   const { session, resolve, close } = await connect(options)
   return {
-    /** Values in the order of the node IDs; undefined where the PLC did not report a good value. */
-    async read (nodeIds) {
+    /** Values in the order of the node IDs; undefined where the PLC did not report a good value. With `partial`, hidden variables are undefined too, unless all are hidden. */
+    async read (nodeIds, partial = false) {
       const values = await limit(session.read(nodeIds.map(nodeId => ({ nodeId: resolve(nodeId), attributeId: AttributeIds.Value }))), 'Read')
-      if (values.some(v => HIDDEN.includes(v.statusCode))) {
-        throw new Problem('The PLC does not show all variables', 'Check which variables the PLC program publishes and the read rights of this login.')
+      const hidden = values.filter(v => HIDDEN.includes(v.statusCode)).length
+      if (partial ? hidden === values.length : hidden) {
+        throw new Problem(partial ? 'The PLC shows none of the variables' : 'The PLC does not show all variables', 'Check which variables the PLC program publishes and the read rights of this login.')
       }
       return values.map(v => v.statusCode === StatusCodes.Good ? v.value.value : undefined)
     },
