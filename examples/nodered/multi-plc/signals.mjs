@@ -86,7 +86,7 @@ export function buildSignals (lists) {
 const configs = context.get('configs')
 const state = context.get('state')
 const now = Date.now()
-if (msg.topic === 'sample') return sample(state, msg.line, msg.tags, now)
+if (msg.topic === 'sample') return sample(state, msg.line, msg.tags, msg.refused, now)
 if (msg.topic === 'problem') return problem(state, msg.line, msg.problem, now)
 const data = view(state, configs, now)
 global.set('signals', data)
@@ -108,7 +108,7 @@ context.set('state', {})`,
   for (const { plc, signals, driver } of plcs) plcTab(plc, driver, `${plc.protocol}, read only, ${signals.length} signals.\n\n${plc.setup}`)
 
   const report = plcs.map(({ plc, signals, skipped, driver }) => ({
-    id: plc.id, name: plc.name, protocol: plc.protocol, signals: signals.length, reads: driver.chain.filter(n => n.type !== 'change').length, skipped,
+    id: plc.id, name: plc.name, protocol: plc.protocol, signals: signals.length, reads: driver.reads, skipped,
     settings: [plc.hostEnv, plc.portEnv, ...(plc.protocol === 'OPC UA' ? ['USER', 'PASSWORD', 'THUMBPRINT'].map(name => `${plc.id.toUpperCase()}_${name}`) : [])]
   }))
   return { nodes, report }

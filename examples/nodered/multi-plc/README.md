@@ -150,7 +150,9 @@ An AI agent can do steps 2 and 3 with the MCP tool `nodered_build_flows` of [thi
 | `delta` | `X`, `Y`, `M`, `D`, and the contacts of `T` and `C` |
 | `codesys`, `sysmac`, `twincat` | Variable names. Publish them and set up the login as described above |
 
-Data types: `BOOL`, `INT`, `UINT`, `WORD`, `DINT`, `UDINT`, `DWORD` and `REAL`. A list can have 500 signals. Except over OPC UA, one address that the PLC rejects stops all values of that PLC; the Node-RED log names the read that failed.
+Data types: `BOOL`, `INT`, `UINT`, `WORD`, `DINT`, `UDINT`, `DWORD` and `REAL`. A list can have 500 signals.
+
+If the PLC refuses an address, the page shows **Refused** and the reason next to that signal. The other values stay visible. Search for `refused` to find these signals. The HMI tries a refused address again after 5 s or more, so it recovers after you download a corrected program. The Mitsubishi node reads bits in groups of 16, such as X0 to X17, so one refused bit also hides the others in its group.
 
 The HMI listens on this computer only. To open it on the network, set `HMI_BIND`, `HMI_USER` and `HMI_PASSWORD_HASH` in `.env`; it refuses to start without a login. The login is sent over plain HTTP, so put an HTTPS proxy in front of it. Set `HMI_EDITOR=0` on an operator station.
 
@@ -159,7 +161,7 @@ To change addresses or pages, edit `plcs.json`, `src/engine.js` or `src/ui`, the
 ## What was tested
 
 - `npm test` starts Node-RED with the published flows and reads all seven PLCs through the real PLC nodes. It checks every status bit, the start sequence, a guard trip and recovery after a dropped network. It passed on Windows with Node.js 24.15 and on Linux (WSL) with Node.js 22.22.
-- For signal lists, `npm test` also reads positive and negative numbers of 16 and 32 bits, `REAL` values and octal addresses through Node-RED, from simulators of S7comm, FINS, MC protocol, Modbus TCP and OPC UA. No list was read from a real PLC.
+- For signal lists, `npm test` also reads positive and negative numbers of 16 and 32 bits, `REAL` values and octal addresses through Node-RED, from simulators of S7comm, FINS, MC protocol, Modbus TCP and OPC UA. The simulators also refuse an address next to a good one, and accept it later. No list was read from a real PLC.
 - The pages were checked in Chromium at 1600 px and 390 px.
 - **CODESYS Control Win V3 x64 3.5.21.0**, 2026-12-27, with user management on: the HMI logged in over an encrypted connection as a user of the **Watch** group and read the native runtime running [example 01](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/codesys/01-digital-interlock). The displayed states and all eight variables matched the runtime in 14 steps, including the 3 s start delay, the guard and E-stop trips and no restart with Start held. The runtime refused every write by this user. A wrong password, an unknown PLC certificate and an untrusted HMI each showed their own message. The HMI reconnected 6 s after the stopped runtime was started again. Repeat the steps with [check-live.mjs](check-live.mjs).
 - In that test, the certificates were created and trusted as files in the runtime folder, and the user was added by script. The Security Screen steps above follow the CODESYS documentation and were not run.
@@ -174,5 +176,6 @@ To change addresses or pages, edit `plcs.json`, `src/engine.js` or `src/ui`, the
 - After a network drop, Siemens can take about 15 s to reconnect.
 - OPC UA uses the small read-only node in `nodes/`. If you import `flows.json` into another Node-RED installation, copy this folder, install `node-opcua` and add `opcuaServers` from `settings.cjs`.
 - `node-red-contrib-modbus` downloads one dependency from its maintainer's own server instead of npm. The lockfile pins its hash.
-- `settings.cjs` corrects two faults in `node-red-contrib-mcprotocol` 1.2.1: a function missing on Node.js 24, and reading that never resumes if the connection drops during a request. Copy both parts if you import the Mitsubishi flow elsewhere.
+- `settings.cjs` corrects three faults in `node-red-contrib-mcprotocol` 1.2.1: a function missing on Node.js 24, reading that never resumes if the connection drops during a request, and refused addresses that look like a PLC that does not answer. Copy these parts if you import the Mitsubishi flow elsewhere.
+- `nodes/s7-read.js` reads S7 variables with the library of `node-red-contrib-s7`, because the node of that package drops every value when the PLC refuses one variable. Also copy this file and `nodes/s7-read.html` if you import the Siemens flow elsewhere.
 - `npm audit` still reports issues inside Node-RED 5.0.12 itself. Update when a fixed release is available.

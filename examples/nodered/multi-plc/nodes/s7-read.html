@@ -1,0 +1,22 @@
+<script type="text/javascript">
+  RED.nodes.registerType('s7 read', {
+    category: 'plc',
+    color: '#9fb8cc',
+    defaults: {
+      name: { value: '' },
+      endpoint: { value: '', type: 's7 endpoint', required: true }
+    },
+    inputs: 1,
+    outputs: 1,
+    icon: 'font-awesome/fa-download',
+    label: function () { return this.name || 's7 read' }
+  })
+</script>
+<script type="text/html" data-template-name="s7 read">
+  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+  <div class="form-row"><label for="node-input-endpoint">PLC</label><input type="text" id="node-input-endpoint"></div>
+</script>
+<script type="text/html" data-help-name="s7 read">
+  <p>Reads S7 variables once per message. It cannot write.</p>
+  <p><code>msg.names</code> is a list of variable names from the endpoint. The output has the values by name in <code>msg.payload</code>. If the PLC refuses a variable, the node reports an error with the reason, which a catch node receives.</p>
+</script>

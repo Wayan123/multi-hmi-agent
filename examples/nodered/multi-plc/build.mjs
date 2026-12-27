@@ -33,7 +33,10 @@ if (!state) {
 }
 if (msg.topic === 'sample') {
   const config = configs.find(c => c.id === msg.line)
-  if (config) sample(state, config, msg.tags, now)
+  const refused = Object.entries(msg.refused || {})
+  if (!config) return
+  if (refused.length) problem(state, config, { reason: \`The PLC refused to read \${refused.map(([tag]) => \`\${config.labels?.[tag] || tag} (\${config.tags[tag]})\`).join(', ')}. \${refused[0][1]}\`, action: 'Check these addresses in plcs.json and in the PLC program.' }, now)
+  else sample(state, config, msg.tags, now)
   return
 }
 if (msg.topic === 'problem') {
