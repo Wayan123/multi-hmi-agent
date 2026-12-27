@@ -48,20 +48,12 @@ const DRIVERS = {
     }
   },
   codesys (plc) {
-    const items = Object.values(plc.tags).map(name => plc.nodePrefix + name)
     return {
-      config: [{ id: id('opcua'), type: 'OpcUa-Endpoint', name: plc.name, endpoint: '${CODESYS_ENDPOINT}', secpol: 'None', secmode: 'None', none: true, login: false, usercert: false, usercertificate: '', userprivatekey: '' }],
-      chain: [
-        { type: 'function', name: 'Node IDs', func: `// The OPC UA node reconnects by itself. A request while it is disconnected starts another
-// connection attempt with a dozen log lines, so ask once a minute until the session is back.
-const now = Date.now()
-if (now - (flow.get('answeredAt') || 0) > 5000 && now - (context.get('askedAt') || 0) < 60000) return
-context.set('askedAt', now)
-msg.topic = 'readmultiple'\nmsg.payload = ${JSON.stringify(items, null, 2)}\nreturn msg`, outputs: 1, timeout: 0, noerr: 0, initialize: '', finalize: '', libs: [] },
-        { type: 'OpcUa-Client', name: 'Read PLC_PRG', endpoint: id('opcua'), action: 'readmultiple', deadbandtype: 'a', deadbandvalue: 1, time: 10, timeUnit: 's', certificate: 'n', localfile: '', localkeyfile: '', securitymode: 'None', securitypolicy: 'None', useTransport: false, maxChunkCount: 1, maxMessageSize: 8192, receiveBufferSize: 8192, sendBufferSize: 8192, setstatusandtime: false, keepsessionalive: false, applicationName: 'multi-plc-hmi', applicationUri: '', outputs: 3, useOutput: 2 }
-      ],
-      refused: { from: 1, output: 1 },
-      map: `// Output 3 carries all values of one read. A bad status leaves the tag undefined, so the sample is refused.\nconst names = ${JSON.stringify(Object.keys(plc.tags))}\nconst values = Array.isArray(msg.payload) ? msg.payload : []\nif (values.length) flow.set('answeredAt', Date.now())\nconst tags = Object.fromEntries(names.map((name, i) => [name, values[i]?.statusCode?.value === 0 ? values[i].value?.value : undefined]))`
+      config: [],
+      polled: true,
+      chain: [{ type: 'opcua read', name: 'Read PLC_PRG', server: plc.id, interval: POLL_S, items: Object.entries(plc.tags).map(([tag, name]) => ({ tag, nodeId: plc.nodePrefix + name })), outputs: 2 }],
+      problems: { from: 0, output: 1 },
+      map: 'const tags = msg.payload'
     }
   }
 }
@@ -109,9 +101,9 @@ if (msg.topic === 'sample') {
   if (config) sample(state, config, msg.tags, now)
   return
 }
-if (msg.topic === 'refused') {
+if (msg.topic === 'problem') {
   const config = configs.find(c => c.id === msg.line)
-  if (config) refuse(state, config, now)
+  if (config) problem(state, config, msg.problem, now)
   return
 }
 if (msg.topic === 'command') {
@@ -175,11 +167,9 @@ context.set('state', undefined)`,
       const outputs = node.outputs || 1
       add(`${plc.id}-${i}`, { ...node, z, x: 130 + (i % 4) * 230, y: 80 + Math.floor(i / 4) * 80, wires: Array.from({ length: outputs }, (_, n) => n === useOutput ? [next] : []) })
     })
-    if (driver.refused) {
-      // The chain index skips the inject node, hence the + 1.
-      nodes.find(n => n.id === id(`${plc.id}-${driver.refused.from + 1}`)).wires[driver.refused.output] = [id(`${plc.id}-refused`)]
-      add(`${plc.id}-refused`, func(z, 'Connection events', `if (msg.status === 'session active') flow.set('answeredAt', Date.now()) // resume polling
-if (/BadUserAccessDenied|BadIdentityToken/.test(String(msg.error))) return { topic: 'refused', line: '${plc.id}' }`, { x: 820, y: 160, wires: [[id(`out-${plc.id}`)]] }))
+    if (driver.problems) {
+      nodes.find(n => n.id === id(`${plc.id}-${driver.problems.from}`)).wires[driver.problems.output] = [id(`${plc.id}-problem`)]
+      add(`${plc.id}-problem`, func(z, 'Problem to HMI', `return { topic: 'problem', line: '${plc.id}', problem: msg.payload }`, { x: 360, y: 160, wires: [[id(`out-${plc.id}`)]] }))
     }
     if (driver.reconnect) {
       add(`${plc.id}-catch`, { type: 'catch', z, name: 'Read failed', scope: [id(`${plc.id}-1`)], uncaught: false, x: 130, y: 260, wires: [[id(`${plc.id}-connect`)]] })

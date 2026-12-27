@@ -1,0 +1,116 @@
+// One read-only OPC UA session. The password leaves this computer only over an encrypted
+// channel to a server whose certificate thumbprint matches the configured one.
+const { createHash } = require('node:crypto')
+const {
+  AttributeIds, MessageSecurityMode, OPCUACertificateManager, OPCUAClient, SecurityPolicy, StatusCodes, UserTokenType
+} = require('node-opcua')
+
+const POLICIES = [SecurityPolicy.Aes256_Sha256_RsaPss, SecurityPolicy.Basic256Sha256, SecurityPolicy.Aes128_Sha256_RsaOaep]
+const HIDDEN = [StatusCodes.BadNodeIdUnknown, StatusCodes.BadUserAccessDenied, StatusCodes.BadNotReadable]
+const TIMEOUT_MS = 5000
+
+/** A cause the operator can act on. Network failures stay ordinary errors. */
+class Problem extends Error {
+  constructor (reason, action) {
+    super(reason)
+    this.action = action
+  }
+}
+
+const thumbprints = certificate => ['sha1', 'sha256'].map(name => createHash(name).update(certificate).digest('hex'))
+const normalize = text => text.toLowerCase().replace(/[^0-9a-f]/g, '')
+
+function explain (error, user) {
+  const text = String(error && error.message)
+  // An anonymous client finds no unencrypted endpoint on a PLC with active user management.
+  if (/BadUserAccessDenied|BadIdentityToken/.test(text) || (!user && /End point must exist/.test(text))) {
+    return new Problem('The PLC refused the login', user
+      ? 'The network works. Check the user name, password and access rights in the user management of the PLC.'
+      : 'The network works, but this PLC needs a login. Set a user, password and certificate thumbprint for this HMI.')
+  }
+  if (/BadCertificateTimeInvalid/.test(text)) return new Problem('A certificate has expired', 'Check the date and the OPC UA certificates of the PLC and this HMI.')
+  if (/BadCertificateUntrusted|BadSecurityChecksFailed|BadCertificate/.test(text)) {
+    return new Problem('The PLC does not trust this HMI yet', 'On the PLC, move the certificate of this HMI from quarantine to the trusted certificates and restart the runtime.')
+  }
+  return error
+}
+
+function limit (promise, what) {
+  let timer
+  return Promise.race([
+    promise,
+    new Promise((resolve, reject) => { timer = setTimeout(() => reject(new Error(`${what} timed out`)), TIMEOUT_MS) })
+  ]).finally(() => clearTimeout(timer))
+}
+
+const settings = {
+  applicationName: 'multi-plc-hmi',
+  endpointMustExist: false,
+  connectionStrategy: { maxRetry: 0 },
+  requestedSessionTimeout: 60000
+}
+
+/** Pick the strongest encrypted endpoint and check who is behind it. Nothing secret is sent here. */
+async function findServer (endpoint, thumbprint, clientCertificateManager) {
+  const client = OPCUAClient.create({ ...settings, clientCertificateManager })
+  let endpoints
+  try {
+    await limit(client.connect(endpoint), 'Connection')
+    endpoints = await limit(client.getEndpoints(), 'Endpoint list')
+  } finally {
+    await limit(client.disconnect(), 'Disconnect').catch(() => {})
+  }
+  const encrypted = policy => endpoints.find(e => e.securityMode === MessageSecurityMode.SignAndEncrypt && e.securityPolicyUri === policy && e.serverCertificate)
+  const securityPolicy = POLICIES.find(encrypted)
+  if (!securityPolicy) {
+    throw new Problem('The PLC offers no encrypted connection', 'Create an OPC UA server certificate on the PLC and restart its runtime. The password was not sent.')
+  }
+  const { serverCertificate } = encrypted(securityPolicy)
+  const known = thumbprints(serverCertificate)
+  if (!known.includes(normalize(thumbprint))) {
+    throw new Problem(thumbprint ? 'The PLC certificate does not match' : 'This HMI does not trust the PLC yet',
+      `Compare the thumbprint ${known[0].toUpperCase()} with the OPC UA server certificate shown in the PLC software. Set it for this HMI only if both are the same. The password was not sent.`)
+  }
+  return { securityPolicy, serverCertificate }
+}
+
+/** Connect and log in. Without a user the connection is anonymous and not encrypted, as a test runtime allows. */
+async function connect ({ endpoint, user, password, thumbprint = '', pkiFolder }) {
+  const clientCertificateManager = new OPCUACertificateManager({ rootFolder: pkiFolder, automaticallyAcceptUnknownCertificate: false })
+  await clientCertificateManager.initialize()
+  let security = { securityMode: MessageSecurityMode.None, securityPolicy: SecurityPolicy.None }
+  let identity = { type: UserTokenType.Anonymous }
+  if (user) {
+    const server = await findServer(endpoint, thumbprint, clientCertificateManager)
+    await clientCertificateManager.trustCertificate(server.serverCertificate)
+    security = { securityMode: MessageSecurityMode.SignAndEncrypt, ...server }
+    identity = { type: UserTokenType.UserName, userName: user, password }
+  }
+  const client = OPCUAClient.create({ ...settings, ...security, clientCertificateManager })
+  const close = () => limit(client.disconnect(), 'Disconnect').catch(() => {})
+  try {
+    await limit(client.connect(endpoint), 'Connection')
+    return { session: await limit(client.createSession(identity), 'Login'), close }
+  } catch (error) {
+    await close()
+    throw explain(error, user)
+  }
+}
+
+/** The HMI's view of a session: { read(nodeIds), close() }. It cannot write. */
+async function openReader (options) {
+  const { session, close } = await connect(options)
+  return {
+    /** Values in the order of the node IDs; undefined where the PLC did not report a good value. */
+    async read (nodeIds) {
+      const values = await limit(session.read(nodeIds.map(nodeId => ({ nodeId, attributeId: AttributeIds.Value }))), 'Read')
+      if (values.some(v => HIDDEN.includes(v.statusCode))) {
+        throw new Problem('The PLC does not show all variables', 'Check the symbol configuration and the read rights of this login.')
+      }
+      return values.map(v => v.statusCode === StatusCodes.Good ? v.value.value : undefined)
+    },
+    close
+  }
+}
+
+module.exports = { connect, openReader, Problem }

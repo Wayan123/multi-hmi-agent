@@ -65,7 +65,19 @@ All five run the same ladder: start with a 3 s horn, stopped by Stop, E-stop or 
 
 1. Add a **Symbol configuration** with OPC UA support to your project. Give the eight variables listed in `plcs.json` read access, then build and download. [publish_symbols.py](codesys/publish_symbols.py) does this in a copy of the example project and writes an offline boot application.
 2. If another OPC UA server already uses port 4840, set `NetworkPort` under `[CmpOPCUAServer]` in `CODESYSControl.cfg` and the same number as `CODESYS_PORT` in `.env`.
-3. If the HMI shows **The PLC refused the login**, the runtime does not accept anonymous clients. CODESYS 3.5.21 behaves this way by default. This flow cannot log in with a user name yet. On a separate test runtime, `SECURITY.UserMgmtEnforce=NO` under `[CmpUserMgr]` allows access. It also removes the login for programming, so do not use it on a plant network.
+
+#### Encrypted login
+
+CODESYS 3.5.21 refuses anonymous clients by default. Keep it that way and give the HMI its own login:
+
+1. In the **Security Screen** of CODESYS, create a certificate for **OPC UA Server** on the device, then restart the runtime. Without this certificate the PLC accepts no login over OPC UA.
+2. Under **Users and Groups** of the device, add a user for the HMI to the **Watch** group only. This group can read but not write.
+3. In `.env`, set `CODESYS_USER` and `CODESYS_PASSWORD`. Set `CODESYS_THUMBPRINT` to the thumbprint of the certificate from step 1. The HMI sends the password only to a PLC with this certificate, and only encrypted.
+4. Run `npm start`. The HMI shows **The PLC does not trust this HMI yet**, because the runtime put the certificate `multi-plc-hmi` in quarantine. Move it to the trusted certificates in the Security Screen, then restart the runtime.
+
+If you replace the PLC certificate, the HMI stops logging in and shows **The PLC certificate does not match** until you update the thumbprint. Protect `.env` and the `.data` folder: they hold the password and the private key of the HMI. Anyone who can use the flow editor can read them.
+
+Without `CODESYS_USER`, the HMI connects anonymously and without encryption. Use this only with a separate test runtime.
 
 The HMI listens on this computer only. To open it on the network, set `HMI_BIND`, `HMI_USER` and `HMI_PASSWORD_HASH` in `.env`; it refuses to start without a login. The login is sent over plain HTTP, so put an HTTPS proxy in front of it. Set `HMI_EDITOR=0` on an operator station.
 
@@ -75,7 +87,8 @@ To change addresses or pages, edit `plcs.json`, `src/engine.js` or `src/ui`, the
 
 - `npm test` starts Node-RED with the published flows and reads all five protocols through the real PLC nodes. It checks every status bit, the start sequence, a guard trip and recovery after a dropped network. It passed on Windows with Node.js 24.15 and on Linux (WSL) with Node.js 22.22.
 - The pages were checked in Chromium at 1600 px and 390 px.
-- **CODESYS Control Win V3 x64 3.5.21.0**, 2026-12-27: the HMI read the native runtime running [example 01](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/codesys/01-digital-interlock) over OPC UA. The displayed states and all eight variables matched the runtime in 14 steps, including the 3 s start delay, the guard and E-stop trips and no restart with Start held. After the runtime was stopped, the HMI showed **No data** and reconnected 6 s after it started again. Repeat it with [check-live.mjs](codesys/check-live.mjs).
+- **CODESYS Control Win V3 x64 3.5.21.0**, 2026-12-27, with user management on: the HMI logged in over an encrypted connection as a user of the **Watch** group and read the native runtime running [example 01](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/codesys/01-digital-interlock). The displayed states and all eight variables matched the runtime in 14 steps, including the 3 s start delay, the guard and E-stop trips and no restart with Start held. The runtime refused every write by this user. A wrong password, an unknown PLC certificate and an untrusted HMI each showed their own message. The HMI reconnected 8 s after the stopped runtime was started again. Repeat the steps with [check-live.mjs](codesys/check-live.mjs).
+- In that test, the certificates were created and trusted as files in the runtime folder, and the user was added by script. The Security Screen steps above follow the CODESYS documentation and were not run.
 - **Not tested:** PLC hardware, the other four brands outside the simulators, Ethernet modules and gateways. The simulators in `sim/` implement only the read requests used here.
 
 ## Limits
@@ -83,7 +96,7 @@ To change addresses or pages, edit `plcs.json`, `src/engine.js` or `src/ui`, the
 - The E-stop and guard shown here are status only. Use independent safety hardware for safety functions.
 - The HMI polls every 0.5 s. It can miss shorter events, and says so when it did not see why a line stopped.
 - After a network drop, Siemens can take about 15 s to reconnect.
-- `node-red-contrib-opcua` pins an old OPC UA library with known critical vulnerabilities. `package.json` replaces it with a fixed version. Importing `flows.json` into another Node-RED installation does not.
+- OPC UA uses the small read-only node in `nodes/`. If you import `flows.json` into another Node-RED installation, copy this folder, install `node-opcua` and add `opcuaServers` from `settings.cjs`.
 - `node-red-contrib-modbus` downloads one dependency from its maintainer's own server instead of npm. The lockfile pins its hash.
 - `settings.cjs` restores a function that `node-red-contrib-mcprotocol` needs on Node.js 24. Copy that line if you import the Mitsubishi flow elsewhere.
 - `npm audit` still reports issues inside Node-RED 5.0.12 itself. Update when a fixed release is available.

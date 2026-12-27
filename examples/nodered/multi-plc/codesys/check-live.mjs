@@ -1,21 +1,25 @@
 // Compares the running HMI with a CODESYS test runtime, step by step.
 // It writes the four inputs, so it only works on a project built with HMI_CODESYS_TEST=1.
 //   node codesys/check-live.mjs opc.tcp://127.0.0.1:4841 http://127.0.0.1:1880
+// With active user management, set CHECK_USER and CHECK_PASSWORD to a test login that may write, and
+// CODESYS_THUMBPRINT. It uses the client certificate of the HMI, from HMI_DATA or .data.
 import { createRequire } from 'node:module'
 import { readFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
-const { OPCUAClient, OPCUACertificateManager, AttributeIds, StatusCodes } = createRequire(import.meta.url)('node-opcua')
+const require = createRequire(import.meta.url)
+const { AttributeIds, StatusCodes } = require('node-opcua')
+const { connect } = require('../nodes/opcua-session.js')
+const { CHECK_USER: user, CHECK_PASSWORD: password, CODESYS_THUMBPRINT: thumbprint, HMI_DATA = '.data' } = process.env
 const [endpoint, hmi] = process.argv.slice(2)
 if (!endpoint || !hmi) throw new Error('Usage: node codesys/check-live.mjs <opc.tcp endpoint> <HMI address>')
 const plc = JSON.parse(readFileSync(new URL('../plcs.json', import.meta.url), 'utf8')).plcs.find(p => p.id === 'codesys')
 const node = tag => ({ nodeId: plc.nodePrefix + plc.tags[tag], attributeId: AttributeIds.Value })
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 
-const client = OPCUAClient.create({ endpointMustExist: false, connectionStrategy: { maxRetry: 1 }, clientCertificateManager: new OPCUACertificateManager({ rootFolder: path.join(tmpdir(), 'multi-plc-hmi-check') }) })
-await client.connect(endpoint)
-const session = await client.createSession()
+const pkiFolder = path.resolve(fileURLToPath(new URL('..', import.meta.url)), HMI_DATA, 'opcua-client-pki')
+const { session, close } = await connect({ endpoint, user, password, thumbprint, pkiFolder })
 const write = (tag, value) => session.write({ ...node(tag), value: { value: { dataType: 'Boolean', value } } })
 const tags = Object.keys(plc.tags)
 const readPlc = async () => Object.fromEntries((await session.read(tags.map(node))).map((v, i) => [tags[i], v.value.value]))
@@ -52,7 +56,6 @@ await step('Stop healthy', { stopOk: true }, 'ready')
 const refused = await write('motor', true)
 if (refused === StatusCodes.Good) failed++
 console.log(refused === StatusCodes.Good ? 'FAIL' : 'ok  ', 'an output cannot be written ->', refused.name)
-await session.close()
-await client.disconnect()
+await close()
 console.log(failed ? `${failed} failed` : 'all steps matched')
 process.exitCode = failed ? 1 : 0

@@ -114,7 +114,7 @@
         "armed": "Armed",
         "run": "RunRequest"
       },
-      "setup": "Add a Symbol configuration with read access to these variables. The flow connects without security; configure certificates before using it on a plant network."
+      "setup": "Add a Symbol configuration with read access to these variables. Set a user, password and certificate thumbprint in .env for an encrypted login; without a user the connection is not encrypted."
     }
   ]
 }

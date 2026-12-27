@@ -1,7 +1,7 @@
 // Line status and alarm engine. build.mjs copies this file into the "Engine" function node.
 // Pure functions: every call receives the time, so the tests control the clock.
 const STALE_MS = 3000 // no complete sample for this long: the line is offline
-const REFUSED_MS = 60 * 1000 // a refused client retries about every 15 s
+const PROBLEM_MS = 60 * 1000 // the PLC node repeats a problem on every retry
 const START_LIMIT_MS = 4500 // the horn phase takes 3 s; allow polling delay on top
 const SHELVE_MS = 10 * 60 * 1000
 const WINDOW_MS = 10 * 60 * 1000 // state history shown per line
@@ -59,21 +59,21 @@ function sample (state, config, tags, now) {
   for (const tag of PERMISSIVES) if (tags[tag]) delete line.downSince[tag]
   line.tags = { ...tags }
   line.at = now
-  line.refusedAt = 0
+  line.problem = null
   return true
 }
 
-/** The PLC answered but refused the login. Shown instead of the network advice until data arrives. */
-function refuse (state, config, now) {
-  lineState(state, config.id).refusedAt = now
+/** A cause found by the PLC node, such as a refused login. Shown instead of the network advice until data arrives. */
+function problem (state, config, { reason, action }, now) {
+  lineState(state, config.id).problem = { reason, action, at: now }
 }
 
 /** What the line is doing, why, and what the operator can do next. */
 function status (state, config, now) {
   const line = lineState(state, config.id)
   if (!line.at && now - state.since <= STALE_MS) return { code: 'waiting', label: 'Connecting', reason: 'Waiting for the first reading' }
-  if ((!line.at || now - line.at > STALE_MS) && line.refusedAt && now - line.refusedAt < REFUSED_MS) {
-    return { code: 'offline', label: 'No data', reason: 'The PLC refused the login', action: 'The network works. Allow this HMI to read in the user management of the PLC.' }
+  if ((!line.at || now - line.at > STALE_MS) && line.problem && now - line.problem.at < PROBLEM_MS) {
+    return { code: 'offline', label: 'No data', reason: line.problem.reason, action: line.problem.action }
   }
   if (!line.at || now - line.at > STALE_MS) return { code: 'offline', label: 'No data', reason: ALARMS.comm.text, action: ALARMS.comm.help }
   const t = line.tags
@@ -189,4 +189,4 @@ function restore (saved, configs, now) {
   return state
 }
 
-if (typeof module !== 'undefined') module.exports = { newState, sample, refuse, status, tick, command, view, snapshot, restore }
+if (typeof module !== 'undefined') module.exports = { newState, sample, problem, status, tick, command, view, snapshot, restore }

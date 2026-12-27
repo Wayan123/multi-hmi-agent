@@ -3,6 +3,7 @@ const assert = require('node:assert/strict')
 const engine = require('../src/engine.js')
 
 const LINE = { id: 'a', name: 'Line A', tags: { start: 'X0', stopOk: 'X1', estopOk: 'X2', guardOk: 'X3', motor: 'Y0', horn: 'Y1', armed: 'M0' } }
+const LOGIN = { reason: 'The PLC refused the login', action: 'Check the user.' }
 const OK = { start: false, stopOk: true, estopOk: true, guardOk: true, motor: false, horn: false, armed: true }
 
 function rig (config = LINE) {
@@ -52,15 +53,15 @@ test('no communication alarm while the first reading may still arrive', () => {
 test('a refused login is explained until data arrives, and never hides live data', () => {
   const r = rig()
   r.poll()
-  engine.refuse(r.state, LINE, r.now)
+  engine.problem(r.state, LINE, LOGIN, r.now)
   assert.equal(r.line.status.code, 'ready')
   r.wait(3500)
-  engine.refuse(r.state, LINE, r.now)
+  engine.problem(r.state, LINE, LOGIN, r.now)
   assert.equal(r.line.status.code, 'offline')
   assert.match(r.line.status.reason, /refused the login/)
   r.wait(61000)
   assert.match(r.line.status.reason, /No valid data/, 'an old refusal is not repeated forever')
-  engine.refuse(r.state, LINE, r.now)
+  engine.problem(r.state, LINE, LOGIN, r.now)
   r.poll()
   r.wait(3500)
   assert.match(r.line.status.reason, /No valid data/)

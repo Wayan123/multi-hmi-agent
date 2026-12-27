@@ -1,0 +1,36 @@
+<script type="text/javascript">
+  RED.nodes.registerType('opcua read', {
+    category: 'plc',
+    color: '#9fb8cc',
+    defaults: {
+      name: { value: '' },
+      server: { value: 'codesys', required: true },
+      interval: { value: 0.5, required: true, validate: RED.validators.number() },
+      items: { value: [] }
+    },
+    inputs: 0,
+    outputs: 2,
+    outputLabels: ['values', 'problem'],
+    icon: 'font-awesome/fa-lock',
+    label: function () { return this.name || 'opcua read' },
+    oneditprepare: function () {
+      $('#node-input-list').val((this.items || []).map(function (i) { return i.tag + ' = ' + i.nodeId }).join('\n'))
+    },
+    oneditsave: function () {
+      this.items = $('#node-input-list').val().split('\n').filter(function (l) { return l.indexOf('=') > 0 }).map(function (l) {
+        return { tag: l.slice(0, l.indexOf('=')).trim(), nodeId: l.slice(l.indexOf('=') + 1).trim() }
+      })
+    }
+  })
+</script>
+<script type="text/html" data-template-name="opcua read">
+  <div class="form-row"><label for="node-input-name">Name</label><input type="text" id="node-input-name"></div>
+  <div class="form-row"><label for="node-input-server">Server</label><input type="text" id="node-input-server"></div>
+  <div class="form-row"><label for="node-input-interval">Every (s)</label><input type="text" id="node-input-interval"></div>
+  <div class="form-row"><label for="node-input-list">Variables</label><textarea id="node-input-list" rows="9" style="width:70%" spellcheck="false"></textarea></div>
+</script>
+<script type="text/html" data-help-name="opcua read">
+  <p>Reads OPC UA variables at a fixed interval. It cannot write.</p>
+  <p><b>Server</b> is a name in <code>opcuaServers</code> of <code>settings.cjs</code>, which holds the address and the login. With a user, the connection is always signed and encrypted, and the password is sent only if the server certificate has that thumbprint. Without a user, the connection is anonymous and not encrypted.</p>
+  <p>Enter one variable per line: <code>tag = node ID</code>. Output 1 sends the values by tag. Output 2 sends a problem the operator can solve.</p>
+</script>

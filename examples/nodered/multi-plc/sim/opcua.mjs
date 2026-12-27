@@ -5,14 +5,17 @@ import path from 'node:path'
 const { OPCUAServer, OPCUACertificateManager, DataType, Variant, StatusCodes, SecurityPolicy, MessageSecurityMode } =
   createRequire(import.meta.url)('node-opcua')
 
-export async function serveOpcua (plc, port, config, dataDir) {
+// With `login` it behaves like a runtime with active user management: only an encrypted login works,
+// and an unknown client certificate waits in <dataDir>/opcua-server-pki/rejected until trusted.
+export async function serveOpcua (plc, port, config, dataDir, login) {
   const server = new OPCUAServer({
     port,
     host: '127.0.0.1',
     hostname: '127.0.0.1',
-    allowAnonymous: true,
-    securityPolicies: [SecurityPolicy.None],
-    securityModes: [MessageSecurityMode.None],
+    allowAnonymous: !login,
+    securityPolicies: [login ? SecurityPolicy.Basic256Sha256 : SecurityPolicy.None],
+    securityModes: [login ? MessageSecurityMode.SignAndEncrypt : MessageSecurityMode.None],
+    userManager: login && { isValidUser: (user, password) => user === login.user && password === login.password },
     serverCertificateManager: new OPCUACertificateManager({ rootFolder: path.join(dataDir, 'opcua-server-pki') }),
     userCertificateManager: new OPCUACertificateManager({ rootFolder: path.join(dataDir, 'opcua-user-pki') })
   })
@@ -34,5 +37,5 @@ export async function serveOpcua (plc, port, config, dataDir) {
     })
   }
   await server.start()
-  return { drop () {}, close: () => server.shutdown(0) }
+  return { server, drop () {}, close: () => server.shutdown(0) }
 }

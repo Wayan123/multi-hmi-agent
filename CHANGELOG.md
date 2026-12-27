@@ -6,6 +6,7 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 
 ### Added
 - Add a [Node-RED web HMI](examples/nodered/multi-plc/README.md) that reads five PLC brands at once over S7comm, FINS, MC protocol, Modbus TCP and OPC UA. It shows why a line is stopped, manages alarms and marks lost data. Protocol simulators are included. It was checked against a CODESYS Control Win runtime; no PLC hardware has been tested.
+- Log in to CODESYS over encrypted OPC UA in the Node-RED HMI, so the user management of the PLC can stay on. The password is sent only to a PLC whose certificate matches the configured thumbprint.
 - Run the Linux checks of a commit on your own instabox sandbox with `scripts/instabox-ci.sh`.
 - Add eight greenhouse displays with synthetic readings and a six-lamp CP2E display for manual PC import. Follow the [English](examples/haiwell/README.md) or [Indonesian](examples/haiwell/README.id.md) walkthrough for save, import and reopen checks.
 - Inspect, configure or explicitly confirm a fixed Haiwell offline PC profile in an attended Windows session. Device selection and saving remain outside the runner.
