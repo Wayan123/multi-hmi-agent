@@ -19,10 +19,19 @@ Bedanya dengan repo asal: tidak ada tool tulis atau hapus. Repo asal mengendalik
 | `coincident` | error | Dua kontrol menempati kotak yang persis sama |
 | `touch_target` | error | Tombol dengan sisi terpendek < 40 px |
 | `small_field` | warning | Field nilai < 24 px tingginya |
-| `unbound` | warning | Field, display, atau lamp tanpa tag/alamat |
+| `no_screens` | error | Proyek tidak punya layar, jadi tidak ada yang diperiksa |
+| `missing_screen` | error | Berkas layar dirujuk proyek, tetapi tidak ditemukan atau berada di luar folder proyek |
+| `unbound` | warning | Field, display, atau lamp tanpa tag/alamat, termasuk yang ukurannya tidak terbaca. Juga tombol yang menulis tag: `Set Bit`, `Set Word`, `Multi-State Set` (NB-Designer) dan `BitSw`, `WordSw`, `MutiSw`, `SlideSwitch` (Haiwell). Tombol pindah layar boleh tanpa tag |
 | `contrast` | warning | Kontras teks < 3:1. Latar = warna item sendiri, lalu item berisi warna di bawah titik tengahnya, lalu warna layar |
 | `small_font` | warning | Font < 12 px, hanya bila ukurannya diketahui |
 | `duplicate_name` | warning | Nama item ganda |
+
+`no_screens` dan `missing_screen` ada di `errors` tingkat proyek. `missing_screen` tidak dihitung bila hanya satu layar yang diminta lewat `screen`; keterangannya tetap ada di `notes`.
+
+Dua daftar lain tidak mengubah verdict:
+
+- `shared_bindings`: tag yang ditulis beberapa tombol. Ini sering disengaja, misalnya START yang sama di setiap layar.
+- `unclassified_items`: item dengan jenis yang belum dikenal pembaca. Batas layar, kontras, dan nama tetap dicek, tetapi ukuran sentuh, tumpang tindih, dan binding tidak. `next_action` menyebutnya bila ada.
 
 ## Dukungan per brand (software yang terpasang di mesin ini)
 

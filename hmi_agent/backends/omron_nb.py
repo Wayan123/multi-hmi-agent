@@ -22,6 +22,10 @@ ROLE = {
 }
 
 
+# Function Key and Direct Window can work without an address.
+WRITES = {"Set Bit", "Set Word", "Multi-State Set"}
+
+
 def _hex_rgb(value: str | None):
     if not value or not value.lower().startswith("0x"):
         return None
@@ -70,7 +74,7 @@ def _part(part: ET.Element) -> Item:
     left, top, width, height = _box(part.find("Position"))
     return Item(name=part.get("Name") or kind, vendor_type=kind, role=ROLE.get(kind, "other"),
                 left=left, top=top, width=width, height=height, text=text,
-                binding=_address(part), fore_color=_hex_rgb(color), font_px=size)
+                binding=_address(part), fore_color=_hex_rgb(color), font_px=size, writes=kind in WRITES)
 
 
 def _draw(draw: ET.Element) -> Item:
@@ -119,7 +123,7 @@ def read(path) -> Project:
     if path.suffix.lower() == ".whe":
         return Project(backend="omron-nb", source=str(path), screens=_screens(path))
     project = ET.parse(path).getroot()
-    screens, notes = [], []
+    screens, notes, missing = [], [], []
     for hmi in project.iter("HMI"):
         url = hmi.get("URL")
         if not url:
@@ -127,9 +131,11 @@ def read(path) -> Project:
         whe = (path.parent / Path(*PureWindowsPath(url).parts)).resolve()
         if path.parent.resolve() not in whe.parents:
             notes.append(f"skipped screen file outside the project folder: {url}")
+            missing.append(url)
             continue
         if not whe.is_file():
             notes.append(f"screen file not found: {url}")
+            missing.append(url)
             continue
         screens.extend(_screens(whe))
-    return Project(backend="omron-nb", source=str(path), screens=screens, notes=notes)
+    return Project(backend="omron-nb", source=str(path), screens=screens, notes=notes, missing_screens=missing)

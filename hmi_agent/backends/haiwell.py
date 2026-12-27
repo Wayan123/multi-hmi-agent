@@ -27,6 +27,8 @@ ROLE = {
     "TxtBlock": "text",
     "Shape": "shape",
 }
+# Switch -> the attribute that names the tag it writes. WinOpBtn and FunBtn can work without a tag.
+WRITES = {"BitSw": "WrtVar", "WordSw": "WrtVar", "SlideSwitch": "WrtVar", "MutiSw": "StVar"}
 SHAPE_TAGS = {"rect": "Rectangle", "ellipse": "Ellipse", "line": "Line", "polygon": "Polygon"}
 
 
@@ -71,7 +73,9 @@ def _float(value):
 def _symbol(g: ET.Element, parent=IDENTITY) -> Item:
     sym = g.get("sym-type")
     name = g.get("hwkey") or g.get("id") or sym
-    bindings = [v for k, v in g.attrib.items() if _VAR_ATTR.match(k) and v.startswith("$")]
+    # A switch can also name a lock tag; only the tag it writes is its binding.
+    bindings = [v for k, v in g.attrib.items()
+                if (k == WRITES[sym] if sym in WRITES else _VAR_ATTR.match(k)) and v.startswith("$")]
     text = g.get("Txt") or ""
     fore = parse_hex_rgb(g.get("TxtColor"))
     back = parse_hex_rgb(g.get("HWBackColor")) if g.get("HWBackOpacity", "0") not in ("0", "") else None
@@ -104,7 +108,9 @@ def _symbol(g: ET.Element, parent=IDENTITY) -> Item:
                 fore_color=fore, back_color=back,
                 # font-size is in the symbol's local units and its relation to
                 # screen pixels is not established; do not feed the font check.
-                font_px=None)
+                font_px=None,
+                # How a direct address is stored is not established; do not call it unbound.
+                writes=sym in WRITES and g.get(f"{WRITES[sym]}-UseAddr") != "true")
 
 
 def _shape(el: ET.Element, parent=IDENTITY) -> Item:

@@ -7,7 +7,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from hmi_agent.model import Item, Screen  # noqa: E402
-from hmi_agent.checks import check_screen  # noqa: E402
+from hmi_agent.checks import check_project, check_screen  # noqa: E402
 
 
 def screen(*items, width=800, height=480, background=(255, 255, 255)):
@@ -68,6 +68,38 @@ class LayoutCheckTests(unittest.TestCase):
         report = check_screen(screen(lamp, nav))
         self.assertEqual(checks_of(report["warnings"]), ["unbound"])
         self.assertEqual(report["warnings"][0]["items"], ["Run"])
+
+    def test_unbound_switch_and_unmeasured_lamp_warn(self):
+        switch = button("Start", 20, 20, writes=True)
+        rotated = Item(name="Run", vendor_type="Lamp", role="lamp", left=None, top=None, width=None, height=None)
+        report = check_screen(screen(switch, rotated))
+        self.assertEqual([(w["check"], w["items"]) for w in report["warnings"]],
+                         [("unbound", ["Start"]), ("unbound", ["Run"])])
+        self.assertEqual(report["verdict"], "pass")
+
+    def test_unknown_types_are_listed_and_the_summary_says_so(self):
+        gauge = Item(name="G1", vendor_type="NewGauge", role="other", left=20, top=20, width=10, height=10, binding="x")
+        project = check_project([screen(gauge)])
+        self.assertEqual(project["screens"][0]["unclassified_items"], [{"name": "G1", "vendor_type": "NewGauge"}])
+        self.assertIn("not fully checked", project["next_action"])
+        self.assertNotIn("not fully checked", check_project([screen(button("Next", 20, 20))])["next_action"])
+
+    def test_nothing_to_check_is_not_a_pass(self):
+        empty = check_project([])
+        self.assertEqual((empty["verdict"], empty["error_count"], checks_of(empty["errors"])),
+                         ("fail", 1, ["no_screens"]))
+        partial = check_project([screen(button("Next", 20, 20))], missing=["HMI1.whe"])
+        self.assertEqual((partial["verdict"], checks_of(partial["errors"])), ("fail", ["missing_screen"]))
+        self.assertIn("HMI1.whe", partial["errors"][0]["detail"])
+
+    def test_shared_write_tag_is_information_not_an_issue(self):
+        first = screen(button("Start", 20, 20, writes=True, binding="M0"))
+        second = screen(button("Start2", 20, 20, writes=True, binding="M0"),
+                        button("Popup", 200, 20, binding="M0"), button("Stop", 400, 20, writes=True, binding="M1"))
+        report = check_project([first, second])
+        self.assertEqual(report["shared_bindings"], [{"binding": "M0", "buttons": [
+            {"screen": "S", "name": "Start"}, {"screen": "S", "name": "Start2"}]}])
+        self.assertEqual((report["verdict"], report["error_count"], report["warning_count"]), ("pass", 0, 0))
 
     def test_low_contrast_text_warns_only_when_both_colours_are_known(self):
         grey = Item(name="Hint", vendor_type="Txt", role="text", left=20, top=20, width=100, height=30,

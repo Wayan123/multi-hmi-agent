@@ -37,6 +37,7 @@ class Item:
     fore_color: RGB | None = None
     back_color: RGB | None = None
     font_px: float | None = None
+    writes: bool = False  # pressing it writes a tag, so without a binding it does nothing
 
     @property
     def measured(self) -> bool:
@@ -66,6 +67,7 @@ class Project:
     source: str
     screens: list[Screen]
     notes: list[str] = field(default_factory=list)
+    missing_screens: list[str] = field(default_factory=list)  # referenced by the project but not read
 
     def to_dict(self) -> dict:
         return asdict(self)

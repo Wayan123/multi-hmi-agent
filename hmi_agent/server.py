@@ -69,7 +69,7 @@ TOOLS = [
     },
     {
         "name": "hmi_check_layout",
-        "description": "Check screens for items past the edge, overlapping controls, touch targets under 40 px, unbound fields/lamps, low text contrast, small fonts and duplicate names. Returns verdict pass/fail; every issue has a fix. Optionally renders each screen to a PNG/SVG wireframe. Fix issues in the vendor editor, then call again.",
+        "description": "Check screens for items past the edge, overlapping controls, touch targets under 40 px, unbound fields, lamps and switches, low text contrast, small fonts and duplicate names. Returns verdict pass/fail; every issue has a fix. A project without screens or with unread screen files fails. shared_bindings lists tags written by several buttons, for information. unmeasured_items and unclassified_items were not fully checked. Optionally renders each screen to a PNG/SVG wireframe. Fix issues in the vendor editor, then call again.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -88,13 +88,13 @@ for tool in TOOLS:
 
 def _check(arguments: dict) -> dict:
     project = read_project(arguments["path"])
-    screens = project.screens
+    screens, missing = project.screens, project.missing_screens
     wanted = arguments.get("screen")
     if wanted:
-        screens = [s for s in screens if s.name == wanted]
+        screens, missing = [s for s in screens if s.name == wanted], []
         if not screens:
             raise UnsupportedProject(f"no screen named {wanted!r}")
-    report = check_project(screens)
+    report = check_project(screens, missing=missing)
     report["backend"] = project.backend
     report["notes"] = project.notes
     if arguments.get("render", True):
