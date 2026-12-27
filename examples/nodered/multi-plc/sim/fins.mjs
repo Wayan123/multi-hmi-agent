@@ -14,6 +14,7 @@ export function serveFins (plc, port) {
     if (msg.readUInt16BE(10) !== 0x0104) end = [0x04, 0x01] // undefined command
     else {
       for (let i = 12; i + 4 <= msg.length; i += 4) {
+        if (plc.has && !plc.has((WORDS[msg[i]] || AREAS[msg[i]]) + msg.readUInt16BE(i + 1))) { end = [0x11, 0x03]; break } // address range error
         if (WORDS[msg[i]] && plc.word) {
           const value = plc.word(WORDS[msg[i]] + msg.readUInt16BE(i + 1))
           items.push(msg[i], value >> 8, value & 0xff)

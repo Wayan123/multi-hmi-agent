@@ -81,7 +81,7 @@ test('a guard trip names its cause, and every line recovers after its network dr
 test('the published flows match the sources and contain no node that can write to a PLC', () => {
   const flows = JSON.parse(readFileSync(path.join(ROOT, 'flows.json'), 'utf8'))
   assert.deepEqual(flows, build())
-  const reads = new Set(['s7 endpoint', 's7 in', 'FINS Connection', 'FINS Read Multiple', 'MC Protocol Connection', 'MC Read', 'modbus-client', 'modbus-getter', 'opcua read'])
+  const reads = new Set(['s7 endpoint', 's7 read', 'FINS Connection', 'FINS Read Multiple', 'MC Protocol Connection', 'MC Read', 'modbus-client', 'modbus-flex-getter', 'opcua read'])
   const core = /^(tab|ui-.*|inject|function|change|catch|link in|link out|http in|http response|http request)$/
   assert.deepEqual(flows.map(n => n.type).filter(t => !reads.has(t) && !core.test(t)), [])
 })

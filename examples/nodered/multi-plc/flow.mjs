@@ -25,29 +25,22 @@ export function newFlow () {
   const group = (key, pageId, name, order, showTitle = false) => add(`group-${key}`, { type: 'ui-group', name, page: pageId, width: '12', height: '1', order, showTitle, className: '', visible: 'true', disabled: 'false', groupType: 'default' })
   const template = (z, key, groupId, file, x, y, wires = []) => add(`tpl-${key}`, { type: 'ui-template', z, group: groupId, page: '', ui: '', name: file.replace('.vue', ''), order: 1, width: '0', height: '0', head: '', format: read(`src/ui/${file}`), storeOutMessages: true, passthru: false, resendOnRefresh: true, templateScope: 'local', className: '', x, y, wires: [wires] })
 
-  /** One tab that reads a PLC and sends { topic: 'sample', line, tags } or { topic: 'problem', line, problem } to the link node "in-samples". */
+  /** One tab that reads a PLC and sends { topic: 'sample', line, tags, refused } or { topic: 'problem', line, problem } to the link node "in-samples". */
   function plcTab (plc, driver, info) {
     const z = tab(plc.id, plc.name, info)
+    const [readId, pollId, out] = [id(`${plc.id}-read`), id(`${plc.id}-poll`), id(`out-${plc.id}`)]
     nodes.push(...driver.config)
-    const chain = [
-      ...(driver.polled ? [] : [{ type: 'inject', name: `Every ${POLL_S} s`, props: [{ p: 'payload' }], payload: '', payloadType: 'date', repeat: String(POLL_S), crontab: '', once: true, onceDelay: 1, topic: '' }]),
-      ...driver.chain,
-      func(z, 'To common tags', `${driver.map}\nreturn { topic: 'sample', line: '${plc.id}', tags }`)
-    ]
-    chain.forEach(({ useOutput = 0, ...node }, i) => {
-      const next = i + 1 < chain.length ? id(`${plc.id}-${i + 1}`) : id(`out-${plc.id}`)
-      const outputs = node.outputs || 1
-      add(`${plc.id}-${i}`, { ...node, z, x: 130 + (i % 4) * 230, y: 80 + Math.floor(i / 4) * 80, wires: Array.from({ length: outputs }, (_, n) => n === useOutput ? [next] : []) })
-    })
-    if (driver.problems) {
-      nodes.find(n => n.id === id(`${plc.id}-${driver.problems.from}`)).wires[driver.problems.output] = [id(`${plc.id}-problem`)]
-      add(`${plc.id}-problem`, func(z, 'Problem to HMI', `return { topic: 'problem', line: '${plc.id}', problem: msg.payload }`, { x: 360, y: 160, wires: [[id(`out-${plc.id}`)]] }))
+    if (driver.opcua) {
+      add(`${plc.id}-read`, { ...driver.opcua, z, x: 130, y: 80, wires: [[id(`${plc.id}-sample`)], [id(`${plc.id}-problem`)]] })
+      add(`${plc.id}-sample`, func(z, 'Values to HMI', `return { topic: 'sample', line: '${plc.id}', tags: msg.payload, refused: msg.refused }`, { x: 360, y: 80, wires: [[out]] }))
+      add(`${plc.id}-problem`, func(z, 'Problem to HMI', `return { topic: 'problem', line: '${plc.id}', problem: msg.payload }`, { x: 360, y: 160, wires: [[out]] }))
+    } else {
+      add(`${plc.id}-tick`, { type: 'inject', z, name: `Every ${POLL_S} s`, props: [{ p: 'topic', vt: 'str' }], repeat: String(POLL_S), crontab: '', once: true, onceDelay: 1, topic: 'tick', x: 130, y: 80, wires: [[pollId]] })
+      add(`${plc.id}-poll`, func(z, 'Poll', driver.poll, { outputs: 2, initialize: "context.set('poll', undefined)", x: 330, y: 80, wires: [[readId], [out]] }))
+      add(`${plc.id}-read`, { ...driver.node, z, x: 540, y: 160, wires: Array.from({ length: driver.node.outputs || 1 }, (_, n) => n ? [] : [pollId]) })
+      add(`${plc.id}-catch`, { type: 'catch', z, name: 'Read failed', scope: [readId], uncaught: false, x: 130, y: 160, wires: [[pollId]] })
     }
-    if (driver.reconnect) {
-      add(`${plc.id}-catch`, { type: 'catch', z, name: 'Read failed', scope: [id(`${plc.id}-1`)], uncaught: false, x: 130, y: 260, wires: [[id(`${plc.id}-connect`)]] })
-      add(`${plc.id}-connect`, func(z, 'Reconnect if closed', "if (msg.error.message.includes('Not connected')) return { connect: true }", { x: 360, y: 260, wires: [[id(`${plc.id}-1`)]] }))
-    }
-    add(`out-${plc.id}`, { type: 'link out', z, name: `${plc.id} sample`, mode: 'link', links: [id('in-samples')], x: 130 + (chain.length % 4) * 230, y: 80 + Math.floor(chain.length / 4) * 80, wires: [] })
+    add(`out-${plc.id}`, { type: 'link out', z, name: `${plc.id} sample`, mode: 'link', links: [id('in-samples')], x: 560, y: 80, wires: [] })
   }
 
   return { nodes, ui, add, tab, func, page, group, template, plcTab }

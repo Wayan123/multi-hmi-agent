@@ -11,7 +11,8 @@ export const serveModbus = (plc, port) => tcpServer(plc, port,
     const fn = frame[7]
     const count = frame.readUInt16BE(10)
     let pdu
-    if (fn === 3 && plc.word && count >= 1 && count <= 125) {
+    if (plc.has && !Array.from({ length: count }, (_, i) => device(frame.readUInt16BE(8) + i)).every(plc.has)) pdu = Buffer.from([fn | 0x80, 2]) // illegal data address
+    else if (fn === 3 && plc.word && count >= 1 && count <= 125) {
       pdu = Buffer.alloc(2 + count * 2, Buffer.from([fn, count * 2]))
       for (let i = 0; i < count; i++) pdu.writeUInt16BE(plc.word(device(frame.readUInt16BE(8) + i)), 2 + i * 2)
     } else if (fn !== 1 && fn !== 2) pdu = Buffer.from([fn | 0x80, 1])

@@ -46,7 +46,8 @@ module.exports = function (RED) {
           reported = ''
           while (!stopped) {
             const values = await session.read(items.map(item => item.nodeId), config.partial)
-            node.send([{ payload: Object.fromEntries(items.map((item, i) => [item.tag, values[i]])) }, null])
+            const refused = Object.fromEntries(items.filter((_, i) => values[i] === undefined).map(item => [item.tag, 'Not published, no read right, or no good value']))
+            node.send([{ payload: Object.fromEntries(items.map((item, i) => [item.tag, values[i]])), ...(config.partial && { refused }) }, null])
             await sleep(Number(config.interval) * 1000)
           }
         } catch (error) {

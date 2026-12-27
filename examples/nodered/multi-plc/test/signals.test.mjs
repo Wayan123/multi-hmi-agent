@@ -15,7 +15,9 @@ import { serveModbus } from '../sim/modbus.mjs'
 import { serveOpcua } from '../sim/opcua.mjs'
 import { serveS7 } from '../sim/s7.mjs'
 
-const { problem, sample, view } = createRequire(import.meta.url)('../src/signals.js')
+const require = createRequire(import.meta.url)
+const { problem, sample, view } = require('../src/signals.js')
+const { answer, lose, newPoll, refuse, tick } = require('../src/poll.js')
 const plc = id => plcs.find(p => p.id === id)
 const data = mkdtempSync(path.join(tmpdir(), 'hmi-signals-'))
 after(() => rmSync(data, { recursive: true, force: true, maxRetries: 5 }))
@@ -52,9 +54,9 @@ test('an address the PLC cannot have, or a type that does not fit it, is not rea
 })
 
 test('addresses with a gap are read separately, and too many reads are refused', () => {
-  const names = rows => reader(plc('mitsubishi'), rows.map(([address, type], i) => ({ key: `s${i}`, address, type }))).chain.filter(n => n.type === 'MC Read').map(n => n.address)
-  assert.deepEqual(names([['X10', 'BOOL'], ['X7', 'BOOL'], ['X12', 'BOOL']]), ['X7,2', 'X12,1'])
-  assert.deepEqual(names([['D10', 'DINT'], ['D12', 'INT'], ['D11', 'INT']]), ['D10,3'])
+  const names = rows => reader(plc('mitsubishi'), rows.map(([address, type], i) => ({ key: `s${i}`, address, type }))).groups.map(g => g.map(i => i.key).join('+'))
+  assert.deepEqual(names([['X10', 'BOOL'], ['X7', 'BOOL'], ['X12', 'BOOL']]), ['s1+s0', 's2'])
+  assert.deepEqual(names([['D10', 'DINT'], ['D12', 'INT'], ['D11', 'INT']]), ['s0+s2+s1'])
   assert.throws(() => names(Array.from({ length: 17 }, (_, i) => [`M${i * 2}`, 'BOOL'])), /need 17 separate reads/)
 })
 
@@ -62,14 +64,60 @@ test('values are hidden once they are old, and the cause is shown', () => {
   const state = {}
   const config = [{ id: 'delta', name: 'Delta', skipped: [], signals: [{ key: 's0', name: 'A' }, { key: 's1', name: 'B' }] }]
   const now = 1e6
-  sample(state, 'delta', { s0: true, s1: NaN }, now)
-  assert.deepEqual(view(state, config, now + 3000).plcs[0].signals, [{ name: 'A', value: true }, { name: 'B', value: null }])
+  sample(state, 'delta', { s0: true, s1: NaN }, {}, now)
+  assert.deepEqual(view(state, config, now + 3000).plcs[0].signals, [{ name: 'A', value: true, refused: null }, { name: 'B', value: null, refused: null }])
   const old = view(state, config, now + 3001).plcs[0]
   assert.deepEqual([old.live, old.signals[0].value, old.reason], [false, null, 'No valid data from the PLC'])
-  sample(state, 'delta', { s0: undefined }, now + 4000)
+  sample(state, 'delta', { s0: undefined }, {}, now + 4000)
   assert.equal(view(state, config, now + 4000).plcs[0].live, false)
   problem(state, 'delta', { reason: 'The PLC refused the login', action: 'Check the user.' }, now + 5000)
   assert.equal(view(state, config, now + 5000).plcs[0].reason, 'The PLC refused the login')
+  sample(state, 'delta', {}, { s0: 'Illegal data address', s1: 'Illegal data address' }, now + 6000) // the PLC answers, but refuses every address
+  assert.deepEqual([view(state, config, now + 6000).plcs[0].live, view(state, config, now + 6000).plcs[0].signals[0].refused], [true, 'Illegal data address'])
+  assert.equal(view(state, config, now + 9001).plcs[0].signals[0].refused, null)
+})
+
+/** Runs one round against a PLC that refuses the keys in `bad`. */
+function round (state, bad, now) {
+  let requests = 0
+  let step = tick(state, now)
+  while (step.group) {
+    requests++
+    const keys = step.group.map(i => i.key)
+    step = keys.some(k => bad.has(k)) ? refuse(state, 'no such address', now) : answer(state, Object.fromEntries(keys.map(k => [k, 1])), now)
+  }
+  state.sentAt = 0
+  return { ...step.sample, requests }
+}
+
+test('a refused address is isolated once, checked again later, and never hides the others', () => {
+  const items = Array.from({ length: 80 }, (_, i) => ({ key: `s${i}` }))
+  const state = newPoll([items])
+  const bad = new Set(['s0', 's41', 's79'])
+  let now = 1e6
+  const first = round(state, bad, now)
+  assert.deepEqual([Object.keys(first.refused).sort(), Object.keys(first.values).length], [['s0', 's41', 's79'], 77])
+  const steady = round(state, bad, now += 500)
+  assert.ok(steady.requests < first.requests / 2 && Object.keys(steady.refused).length === 3, `${steady.requests} of ${first.requests} requests`)
+  assert.equal(round(state, bad, now += 5000).requests, steady.requests + 1)
+  bad.delete('s41')
+  for (let i = 0; i < 40; i++) round(state, bad, now += 500)
+  const later = round(state, bad, now += 500)
+  assert.deepEqual([Object.keys(later.refused).sort(), later.values.s41], [['s0', 's79'], 1])
+  bad.clear()
+  for (let i = 0; i < 40; i++) round(state, bad, now += 500)
+  assert.deepEqual([round(state, bad, now += 500).requests, state.refused], [1, {}])
+})
+
+test('a lost answer ends the round, and a missing one is waited for only 2.5 s', () => {
+  const state = newPoll([[{ key: 'a' }], [{ key: 'b' }]])
+  assert.deepEqual(tick(state, 1000).group, [{ key: 'a' }])
+  answer(state, { a: 1 }, 1010)
+  assert.deepEqual(tick(state, 1500), {})
+  lose(state)
+  assert.deepEqual(tick(state, 2000).group, [{ key: 'a' }])
+  assert.deepEqual([tick(state, 4499), tick(state, 4500).group, state.refused], [{}, [{ key: 'a' }], {}])
+  assert.deepEqual(state.values, {})
 })
 
 test('the command previews by default and never replaces a file', () => {
@@ -81,7 +129,7 @@ test('the command previews by default and never replaces a file', () => {
   assert.deepEqual([JSON.parse(preview.stdout).written, JSON.parse(preview.stdout).plcs[0].skipped[0].name], [null, 'Timer'])
   assert.equal(run(`delta=${csv}`, '--out', out).status, 0)
   const flows = JSON.parse(readFileSync(out, 'utf8'))
-  assert.ok(flows.some(n => n.type === 'modbus-getter') && !/write|simulator/i.test(flows.map(n => n.type + n.name).join()))
+  assert.ok(flows.some(n => n.type === 'modbus-flex-getter') && !/write|simulator/i.test(flows.map(n => n.type + n.name).join()))
   const again = run(`delta=${csv}`, '--out', out)
   assert.deepEqual([again.status, /already exists/.test(again.stderr)], [1, true])
   assert.match(run('delta').stderr, /<plc>=<file>/)
@@ -99,9 +147,12 @@ function memory (values) {
     for (let i = 0; i < b.length / 2; i++) words[`${area}${+n + i}`] = b.readUInt16BE(b.length - 2 - i * 2)
   }
   const bits = new Set()
+  const missing = new Set()
   for (const [address, type, value] of values) type === 'BOOL' ? value && bits.add(address) : put(address, type, value)
   return {
     online: true,
+    missing,
+    has: address => !missing.has(address),
     word: address => words[address] ?? 0xdead,
     at (address) {
       const [, byte, bit] = /^(.*)\.(\d+)$/.exec(address) || []
@@ -110,7 +161,7 @@ function memory (values) {
   }
 }
 
-test('every protocol returns the exact value of each data type through Node-RED', { timeout: 90000 }, async () => {
+test('every protocol returns exact values through Node-RED, and names each address the PLC refuses', { timeout: 120000 }, async () => {
   const cases = {
     siemens: [['I0.0', 'BOOL', true], ['%Q0.1', 'BOOL', false], ['%IW96', 'INT', -1234], ['MW10', 'UINT', 65000], ['MD20', 'DINT', -100000], ['DB1.DBD4', 'REAL', 21.5], ['DB1.DBX0.3', 'BOOL', true]],
     omron: [['0.00', 'BOOL', true], ['W0.01', 'BOOL', false], ['W0.02', 'BOOL', true], ['D100', 'INT', -5], ['200', 'UINT', 60000], ['D102', 'DINT', -70000], ['H5', 'REAL', 3.25], ['A434.04', 'BOOL', true], ['A200.11', 'BOOL', false], ['D7.15', 'BOOL', true]],
@@ -123,12 +174,15 @@ test('every protocol returns the exact value of each data type through Node-RED'
   const ports = { siemens: 22102, omron: 22960, mitsubishi: 22501, delta: 22502, twincat: 22842 }
   const memories = Object.fromEntries(Object.keys(native).map(id => [id, memory(cases[id].map(([a, t, v]) => [native[id](a), t, v]))]))
   memories.twincat = { online: true, bits: { a: true, b: -3, c: 12.25 } }
+  // Each address follows directly on a good one, so both are read with one request.
+  const refused = { siemens: ['MW12', 'UINT', 'M12', 'Invalid address'], omron: ['D500', 'INT', 'D500', 'Address range error (FINS end code 1103)'], mitsubishi: ['D103', 'INT', 'D103', 'Device or address not accepted (MC end code 56H)'], delta: ['M1538', 'BOOL', 'M1538', 'Illegal data address (Modbus exception 2)'] }
+  for (const [id, [, , address]] of Object.entries(refused)) memories[id].missing.add(address)
   const servers = [
     await serveS7(memories.siemens, ports.siemens), await serveFins(memories.omron, ports.omron),
     await serveMc1e(memories.mitsubishi, ports.mitsubishi), await serveModbus(memories.delta, ports.delta),
     await serveOpcua(memories.twincat, ports.twincat, { nodePrefix: plc('twincat').nodePrefix, tags: { a: 'Run', b: 'Count', c: 'Speed' }, types: { b: 'Int16', c: 'Float' } }, data)
   ]
-  const lists = Object.fromEntries(Object.entries(cases).map(([id, rows]) => [id, list([...rows.map(([a, t], i) => [`${id}${i}`, a, t]), ...(id === 'twincat' ? [['hidden', 'NotPublished', 'BOOL']] : [])])]))
+  const lists = Object.fromEntries(Object.entries(cases).map(([id, rows]) => [id, list([...rows.map(([a, t], i) => [`${id}${i}`, a, t]), [`refused`, ...(refused[id] || ['NotPublished', 'BOOL'])]])]))
   const flows = path.join(data, 'live.json')
   writeFileSync(flows, JSON.stringify(buildSignals(lists).nodes))
   const clean = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(HMI|CODESYS|SYSMAC|TWINCAT)_/.test(name)))
@@ -145,11 +199,15 @@ test('every protocol returns the exact value of each data type through Node-RED'
     assert.fail(`Timed out. Last: ${JSON.stringify(last)}\n${output.slice(-2000)}`)
   }
   try {
+    const bad = p => p.signals.find(s => s.name === 'refused')
     const seen = await until(all => Object.values(all).every(p => p.live))
     for (const [id, rows] of Object.entries(cases)) {
-      assert.deepEqual(seen[id].signals.filter(s => s.name !== 'hidden').map(s => [s.address, s.value]), rows.map(([a, , v]) => [a, v]), id)
+      assert.deepEqual(seen[id].signals.filter(s => s.name !== 'refused').map(s => [s.address, s.value]), rows.map(([a, , v]) => [a, v]), id)
     }
-    assert.equal(seen.twincat.signals.at(-1).value, null)
+    for (const [id, [, , , reason]] of Object.entries(refused)) assert.deepEqual([bad(seen[id]).value, bad(seen[id]).refused], [null, reason], id)
+    assert.deepEqual([bad(seen.twincat).value, /Not published/.test(bad(seen.twincat).refused)], [null, true])
+    for (const id of Object.keys(refused)) memories[id].missing.clear() // the program with these addresses is downloaded
+    await until(all => Object.keys(refused).every(id => all[id].live && bad(all[id]).value !== null && !bad(all[id]).refused))
     for (const id of ['siemens', 'omron', 'mitsubishi', 'delta']) memories[id].online = false
     const down = await until(all => ['siemens', 'omron', 'mitsubishi', 'delta'].every(id => !all[id].live))
     assert.ok(down.delta.signals.every(s => s.value === null) && down.twincat.live)

@@ -7,6 +7,7 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 ### Added
 - Add a [Node-RED web HMI](examples/nodered/multi-plc/README.md) that reads seven PLCs from six brands at once over S7comm, FINS, MC protocol, Modbus TCP and OPC UA. It shows why a line is stopped, manages alarms and marks lost data. Protocol simulators are included. It was checked against a CODESYS Control Win and a TwinCAT usermode runtime; no PLC hardware has been tested.
 - Build a read-only Node-RED page from your own signal list, with `node signals.mjs` or the MCP tool `nodered_build_flows`. It reports every signal the PLC protocol cannot read. The MCP server writes the flows only when started with `--nodered-output`.
+- Name each address that the PLC refuses in the Node-RED HMI, with the reason. On the signal page, one wrong address no longer hides the other values of that PLC. This includes S7comm and MC protocol, whose nodes drop the whole read or the reason.
 - Read Omron Sysmac and Beckhoff TwinCAT 3 over OPC UA in the Node-RED HMI, each with its own encrypted login. TwinCAT was checked with TF6100 on a usermode runtime, Sysmac only with a simulator.
 - Fix the Node-RED HMI showing no data for a Mitsubishi PLC until restart when the connection dropped during a request.
 - Log in to CODESYS over encrypted OPC UA in the Node-RED HMI, so the user management of the PLC can stay on. The password is sent only to a PLC whose certificate matches the configured thumbprint.

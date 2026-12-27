@@ -9,6 +9,7 @@ export const serveMc1e = (plc, port) => tcpServer(plc, port,
     const device = DEVICES[frame.readUInt16LE(8)]
     if (frame[0] > 1 || !device) return Buffer.from([frame[0] | 0x80, 0x50])
     const points = frame[10] || 256
+    if (plc.has && !Array.from({ length: frame[0] && device[0] !== 'D' ? points * 16 : points }, (_, i) => device[0] + (frame.readUInt32LE(4) + i).toString(device[1])).every(plc.has)) return Buffer.from([frame[0] | 0x80, 0x56]) // a word of bits has 16 addresses
     const on = i => plc.at(device[0] + (frame.readUInt32LE(4) + i).toString(device[1]))
     const data = Buffer.alloc(frame[0] ? points * 2 : Math.ceil(points / 2))
     if (device[0] === 'D') for (let i = 0; i < points; i++) data.writeUInt16LE(plc.word(`D${frame.readUInt32LE(4) + i}`), i * 2)

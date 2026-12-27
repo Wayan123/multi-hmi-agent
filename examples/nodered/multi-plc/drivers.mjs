@@ -1,6 +1,6 @@
 // Turns a list of signals into Node-RED read nodes for one PLC. There is no write node in any driver.
-// A signal is { key, address, type }. The chain ends in code that defines `tags`: { <key>: value }.
-import { flowId as id, POLL_S } from './flow.mjs'
+// A signal is { key, address, type }.
+import { flowId as id, POLL_S, read } from './flow.mjs'
 
 /** Supported data types and the 16-bit words each one takes. */
 export const TYPES = { BOOL: 0, INT: 1, UINT: 1, WORD: 1, DINT: 2, UDINT: 2, DWORD: 2, REAL: 2 }
@@ -83,21 +83,22 @@ export function parseAddress (plc, address, type) {
 /** Join neighbouring addresses into one read. Gaps are never read: an address in between may not exist. */
 function blocks (items) {
   const result = []
-  for (const item of [...items].sort((a, b) => a.area < b.area ? -1 : a.area > b.area ? 1 : a.at - b.at)) {
-    const size = TYPES[item.type] || 1
-    const last = result.at(-1)
-    const count = last && Math.max(last.count, item.at + size - last.at)
-    if (last && last.area === item.area && item.at <= last.at + last.count && count <= (item.type === 'BOOL' ? MAX_BITS : MAX_WORDS)) last.count = count
-    else result.push({ area: item.area, at: item.at, count: size })
-    item.block = result.length - 1
-    item.offset = item.at - result.at(-1).at
+  let end
+  for (const { key, type, parsed: { area, at } } of [...items].sort((a, b) => a.parsed.area < b.parsed.area ? -1 : a.parsed.area > b.parsed.area ? 1 : a.parsed.at - b.parsed.at)) {
+    const item = { key, type, area, at, size: TYPES[type] || 1 }
+    const first = result.at(-1)?.[0]
+    const last = Math.max(end, at + item.size)
+    if (first && first.area === area && at <= end && last - first.at <= (type === 'BOOL' ? MAX_BITS : MAX_WORDS)) {
+      result.at(-1).push(item)
+      end = last
+    } else {
+      result.push([item])
+      end = at + item.size
+    }
   }
   if (result.length > MAX_READS) throw new Error(`These signals need ${result.length} separate reads every ${POLL_S} s; the limit is ${MAX_READS}. Move them to neighbouring addresses in the PLC, or show fewer`)
   return result
 }
-
-// Copies rather than moves: modbus-getter ignores a message without a payload.
-const keep = i => ({ type: 'change', name: `Keep as msg.r${i}`, rules: [{ t: 'set', p: `r${i}`, pt: 'msg', to: 'payload', tot: 'msg' }] })
 
 // 32-bit values have the low word first in all of these PLCs.
 const DECODE = `const decode = (data, i, type) => {
@@ -110,66 +111,120 @@ const DECODE = `const decode = (data, i, type) => {
   }
   return { INT: () => bytes.readInt16LE(), DINT: () => bytes.readInt32LE(), REAL: () => bytes.readFloatLE() }[type]?.() ?? bytes.readUInt32LE()
 }`
+const BLOCK = `const first = group => Math.min(...group.map(i => i.at))
+const count = group => Math.max(...group.map(i => i.at + i.size)) - first(group)
+const values = (group, data) => Object.fromEntries(group.map(i => [i.key, decode([data].flat(), i.at - first(group), i.type)]))`
 
-function chained (reads, items) {
-  const chain = reads.flatMap((node, i) => i < reads.length - 1 ? [node, keep(i)] : [node])
-  const raw = reads.map((_, i) => i < reads.length - 1 ? `msg.r${i}` : 'msg.payload')
-  return {
-    chain,
-    map: `// [signal, read, position, data type]\nconst plan = ${JSON.stringify(items.map(i => [i.key, i.block, i.offset, i.type]))}\nconst raw = [${raw.join(', ')}].map(data => [data].flat()) // MC Read returns one value without an array\n${DECODE}\nconst tags = Object.fromEntries(plan.map(([key, read, i, type]) => [key, decode(raw[read], i, type)]))`
-  }
-}
-
+// Each reader returns:
+//   config  connection nodes
+//   node    the node that reads; it gets its address from the message
+//   groups  the first requests, see src/poll.js
+//   code    request(group): message for the node. values(group, payload): { <key>: value }.
+//           refusal(text): why the PLC refused an address, or a falsy value when the error has another cause
 const READERS = {
   siemens (plc, items) {
     return {
-      config: [{ id: id('s7'), type: 's7 endpoint', name: plc.name, transport: 'iso-on-tcp', address: `\${${plc.hostEnv}}`, port: `\${${plc.portEnv}}`, rack: '0', slot: '1', localtsaphi: '01', localtsaplo: '00', remotetsaphi: '01', remotetsaplo: '00', connmode: 'rack-slot', adapter: '', busaddr: '2', cycletime: String(POLL_S * 1000), timeout: '2000', verbose: 'default', vartable: items.map(i => ({ addr: i.parsed, name: i.key })) }],
-      polled: true, // this node polls by itself
-      chain: [{ type: 's7 in', name: 'Read variables', endpoint: id('s7'), mode: 'all', variable: '', diff: false }],
-      map: 'const tags = msg.payload'
+      // Cycle time 0: the endpoint does not read by itself.
+      config: [{ id: id('s7'), type: 's7 endpoint', name: plc.name, transport: 'iso-on-tcp', address: `\${${plc.hostEnv}}`, port: `\${${plc.portEnv}}`, rack: '0', slot: '1', localtsaphi: '01', localtsaplo: '00', remotetsaphi: '01', remotetsaplo: '00', connmode: 'rack-slot', adapter: '', busaddr: '2', cycletime: '0', timeout: '2000', verbose: 'default', vartable: items.map(i => ({ addr: i.parsed, name: i.key })) }],
+      node: { type: 's7 read', name: 'Read variables', endpoint: id('s7') },
+      groups: [items.map(i => ({ key: i.key }))],
+      code: `const request = group => ({ names: group.map(i => i.key) })
+const values = (group, data) => data
+const refusal = text => /^Error returned from request of .*"(Accessing the object not allowed|Invalid address|Data type not supported|Data type inconsistent|Object does not exist)"$/.exec(text)?.[1]`
     }
   },
   omron (plc, items) {
-    const reads = []
-    for (const item of items) {
-      const addresses = [item.parsed].flat()
-      if (!reads.length || reads.at(-1).length + addresses.length > 80) reads.push([])
-      Object.assign(item, { block: reads.length - 1, offset: reads.at(-1).length })
-      reads.at(-1).push(...addresses)
+    const groups = []
+    let size = 0
+    for (const { key, type, parsed } of items) {
+      const addresses = [parsed].flat()
+      size += addresses.length
+      if (!groups.length || size > 80) { groups.push([]); size = addresses.length }
+      groups.at(-1).push({ key, type, addresses })
     }
     return {
       config: [{ id: id('fins'), type: 'FINS Connection', name: plc.name, host: `\${${plc.hostEnv}}`, port: `\${${plc.portEnv}}`, MODE: 'CS', MODEType: 'CS', protocol: '', protocolType: 'udp', ICF: '', DNA: '', DA1: '', DA2: '', SNA: '', SA1: '', SA2: '', autoConnect: true }],
-      ...chained(reads.map(list => ({ type: 'FINS Read Multiple', name: `Read ${list.length} addresses`, connection: id('fins'), addressType: 'str', address: list.join(','), msgPropertyType: 'msg', msgProperty: 'payload', outputFormatType: 'signed', outputFormat: '' })), items)
+      node: { type: 'FINS Read Multiple', name: 'Read addresses', connection: id('fins'), addressType: 'msg', address: 'address', msgPropertyType: 'msg', msgProperty: 'payload', outputFormatType: 'signed', outputFormat: '' },
+      groups,
+      code: `${DECODE}
+const request = group => ({ address: group.flatMap(i => i.addresses).join(',') })
+const values = (group, data) => {
+  let at = 0
+  return Object.fromEntries(group.map(i => [i.key, decode(data, (at += i.addresses.length) - i.addresses.length, i.type)]))
+}
+const refusal = text => {
+  const [, code, reason] = /endCode: (11..), endCodeDescription:(?:Parameter Error: )?(.*?)[.]?$/.exec(text) || []
+  return code && \`\${reason} (FINS end code \${code})\`
+}`
     }
   },
   mitsubishi (plc, items) {
-    const text = (area, n) => area + n.toString(area === 'X' || area === 'Y' ? 8 : 10)
     return {
       config: [{ id: id('mc'), type: 'MC Protocol Connection', name: plc.name, host: `\${${plc.hostEnv}}`, port: `\${${plc.portEnv}}`, protocol: 'TCP', frame: '1E', plcType: 'A', ascii: false, PLCStation: '0', PCStation: '255', PLCModuleNo: '', network: '', octalInputOutput: true, timeout: 1000 }],
-      ...chained(blocks(items).map(b => ({ type: 'MC Read', name: `Read ${text(b.area, b.at)}-${text(b.area, b.at + b.count - 1)}`, topic: '', connection: id('mc'), address: `${text(b.area, b.at)},${b.count}`, addressType: 'str', outputFormat: '1', errorHandling: 'throw', outputs: 1 })), items),
-      reconnect: true // node-red-contrib-mcprotocol 1.2.1 never reconnects by itself after a dropped connection
+      node: { type: 'MC Read', name: 'Read a block', topic: '', connection: id('mc'), address: 'address', addressType: 'msg', outputFormat: '1', errorHandling: 'throw', outputs: 1 },
+      groups: blocks(items),
+      reconnect: true, // node-red-contrib-mcprotocol 1.2.1 never reconnects by itself after a dropped connection
+      // settings.cjs makes the node report the end code.
+      code: `${DECODE}
+${BLOCK}
+const request = group => ({ address: \`\${group[0].area}\${first(group).toString('XY'.includes(group[0].area) ? 8 : 10)},\${count(group)}\` })
+const refusal = text => /^MC end code 5[678]H$/.test(text) && \`Device or address not accepted (\${text})\``
     }
   },
   delta (plc, items) {
     return {
       config: [{ id: id('modbus'), type: 'modbus-client', name: plc.name, clienttype: 'tcp', bufferCommands: true, stateLogEnabled: false, queueLogEnabled: false, failureLogEnabled: true, tcpHost: `\${${plc.hostEnv}}`, tcpPort: `\${${plc.portEnv}}`, tcpType: 'DEFAULT', serialPort: '/dev/ttyUSB', serialType: 'RTU-BUFFERD', serialBaudrate: '9600', serialDatabits: '8', serialStopbits: '1', serialParity: 'none', serialConnectionDelay: '100', serialAsciiResponseStartDelimiter: '0x3A', unit_id: '1', commandDelay: '1', clientTimeout: '1000', reconnectOnTimeout: true, reconnectTimeout: '2000', parallelUnitIdsAllowed: true, showErrors: false, showWarnings: true, showLogs: true }],
-      ...chained(blocks(items).map(b => ({ type: 'modbus-getter', name: `Read ${b.count} x ${b.area} from 0x${b.at.toString(16).padStart(4, '0')}`, showStatusActivities: false, showErrors: true, showWarnings: true, logIOActivities: false, unitid: '', dataType: b.area, adr: String(b.at), quantity: String(b.count), server: id('modbus'), useIOFile: false, ioFile: '', useIOForPayload: false, emptyMsgOnFail: false, keepMsgProperties: true, delayOnStart: false, enableDeformedMessages: false, startDelayTime: '', outputs: 2 })), items)
+      node: { type: 'modbus-flex-getter', name: 'Read a block', showStatusActivities: false, showErrors: true, showWarnings: true, logIOActivities: false, server: id('modbus'), useIOFile: false, ioFile: '', useIOForPayload: false, emptyMsgOnFail: false, keepMsgProperties: true, delayOnStart: false, enableDeformedMessages: false, startDelayTime: '', outputs: 2 },
+      groups: blocks(items),
+      code: `${DECODE}
+${BLOCK}
+const FUNCTIONS = { Coil: 1, Input: 2, HoldingRegister: 3 }
+const request = group => ({ payload: { unitid: 1, fc: FUNCTIONS[group[0].area], address: first(group), quantity: count(group) } })
+const refusal = text => {
+  const [, code, reason] = /^Modbus exception ([23]): ([^(]*)/.exec(text) || []
+  return code && \`\${reason.trim()} (Modbus exception \${code})\`
+}`
     }
   }
 }
 
-function opcua (plc, items, partial) {
-  return {
-    config: [],
-    polled: true,
-    chain: [{ type: 'opcua read', name: 'Read variables', server: plc.id, interval: POLL_S, partial, items: items.map(i => ({ tag: i.key, nodeId: i.parsed })), outputs: 2 }],
-    problems: { from: 0, output: 1 },
-    map: 'const tags = msg.payload'
+/** Code of the "Poll" function node. Output 1 asks the read node, output 2 sends a complete sample. */
+const pollCode = (plc, { groups, code, reconnect }) => `${read('src/poll.js').replace(/\nif \(typeof module[^\n]*\n/, '\n')}
+// ---- ${plc.protocol} ----
+const groups = [
+${groups.map(g => `  ${JSON.stringify(g)}`).join(',\n')}
+]
+${code}
+
+// ---- Node-RED glue ----
+let state = context.get('poll')
+if (!state) context.set('poll', state = newPoll(groups))
+const now = Date.now()
+let step
+if (msg.topic === 'tick') step = tick(state, now)
+else if (msg.poll !== state.number || !state.sentAt) return // a late answer
+else if (!msg.error) step = answer(state, values(state.queue[0], msg.payload), now)
+else {
+  const text = msg.error.message.replace(/^Error: /, '')
+  const reason = refusal(text)
+  if (reason) step = refuse(state, reason, now)
+  else {
+    lose(state)
+${reconnect ? "    if (text.startsWith('Not connected')) return [{ connect: true }, null]\n" : ''}    if (text && text !== context.get('reported')) node.warn(\`${plc.name}: \${text}\`) // once per cause, however long the PLC stays off
+    context.set('reported', text)
+    return
   }
 }
+if (step.group) return [{ ...request(step.group), poll: state.number }, null]
+if (!step.sample) return
+state.sentAt = 0
+context.set('reported', '')
+return [null, { topic: 'sample', line: '${plc.id}', tags: step.sample.values, refused: step.sample.refused }]`
 
-/** Nodes that read `signals` from one PLC. With `partial`, an OPC UA variable the PLC hides does not stop the others. */
+/** How to read `signals` from one PLC. With `partial`, an OPC UA variable the PLC hides does not stop the others. */
 export function reader (plc, signals, { partial = false } = {}) {
-  const items = signals.map(s => { const parsed = parseAddress(plc, s.address, s.type); return { ...s, parsed, ...(parsed.area && parsed) } })
-  return plc.nodePrefix ? opcua(plc, items, partial) : READERS[plc.id](plc, items)
+  const items = signals.map(s => ({ ...s, parsed: parseAddress(plc, s.address, s.type) }))
+  if (plc.nodePrefix) return { config: [], opcua: { type: 'opcua read', name: 'Read variables', server: plc.id, interval: POLL_S, partial, items: items.map(i => ({ tag: i.key, nodeId: i.parsed })), outputs: 2 }, reads: 1 }
+  const driver = READERS[plc.id](plc, items)
+  return { ...driver, poll: pollCode(plc, driver), reads: driver.groups.length }
 }

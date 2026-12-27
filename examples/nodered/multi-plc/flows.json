@@ -206,7 +206,7 @@
     "type": "function",
     "z": "5617c1a6d0f33fa9",
     "name": "Engine",
-    "func": "// Line status and alarm engine. build.mjs copies this file into the \"Engine\" function node.\n// Pure functions: every call receives the time, so the tests control the clock.\nconst STALE_MS = 3000 // no complete sample for this long: the line is offline\nconst PROBLEM_MS = 60 * 1000 // the PLC node repeats a problem on every retry\nconst START_LIMIT_MS = 4500 // the horn phase takes 3 s; allow polling delay on top\nconst SHELVE_MS = 10 * 60 * 1000\nconst WINDOW_MS = 10 * 60 * 1000 // state history shown per line\nconst EVENT_LIMIT = 300\nconst PERMISSIVES = ['estopOk', 'guardOk', 'stopOk']\nconst ALARMS = {\n  estop: { prio: 1, text: 'E-stop status open', help: 'Check the emergency stop and reset it at the machine.' },\n  conflict: { prio: 1, text: 'Motor and horn on together', help: 'The ladder never allows this. Check the address map and the PLC program.' },\n  comm: { prio: 2, text: 'No valid data from the PLC', help: 'Check power, network and PLC address. Shown values are not live.' },\n  guard: { prio: 2 }, // text and help use the line's own name for this input\n  slowStart: { prio: 3, text: 'Start delay too long', help: 'The horn is still on after 4.5 s. Check the start timer in the PLC.' }\n}\n\nfunction newState (now) {\n  return { since: now, lines: {}, alarms: {}, events: [] }\n}\n\nfunction lineState (state, id) {\n  return state.lines[id] ||= { tags: null, at: 0, downSince: {}, hornSince: 0, starts: 0, trips: 0, runMs: 0, lastStop: null, history: [], gaps: [] }\n}\n\nfunction log (state, now, line, text, prio) {\n  state.events.unshift({ at: now, line, text, prio: prio || 0 })\n  state.events.length = Math.min(state.events.length, EVENT_LIMIT)\n}\n\nconst labelOf = (config, tag) => (config.labels && config.labels[tag]) || { estopOk: 'E-stop', guardOk: 'Guard', stopOk: 'Stop' }[tag]\n\n/** Store one poll result. An incomplete or non-boolean sample is refused, so it ages into \"offline\" instead of looking valid. */\nfunction sample (state, config, tags, now) {\n  const wanted = Object.keys(config.tags)\n  if (!tags || !wanted.every(k => typeof tags[k] === 'boolean')) return false\n  const line = lineState(state, config.id)\n  const before = line.tags\n  const live = before && now - line.at <= STALE_MS\n  if (line.at) { line.gaps.push(now - line.at); if (line.gaps.length > 20) line.gaps.shift() }\n\n  for (const tag of PERMISSIVES) {\n    if (!(tag in config.tags)) continue\n    if (tags[tag]) { if (!before || before[tag]) delete line.downSince[tag] } else line.downSince[tag] ||= now\n  }\n  const active = tags.motor || tags.horn\n  const wasActive = before && (before.motor || before.horn)\n  if (live && active && !wasActive) { line.starts++; log(state, now, config.id, 'Start accepted') }\n  if (live && wasActive && !active) {\n    // Inputs and outputs may come from different PLC scans, so an input that opened one poll earlier still counts.\n    const causes = Object.entries(line.downSince).sort((a, b) => a[1] - b[1])\n    const first = causes.filter(c => c[1] === causes[0][1]).map(c => labelOf(config, c[0]))\n    line.lastStop = { at: now, first, together: first.length > 1 }\n    if (causes.some(c => c[0] !== 'stopOk')) line.trips++\n    log(state, now, config.id, first.length ? `Stopped by ${first.join(' and ')}` : 'Stopped; cause not seen between polls')\n  }\n  if (live && before.motor && tags.motor) line.runMs += now - line.at\n  line.hornSince = tags.horn ? ((live && line.hornSince) || now) : 0\n  for (const tag of PERMISSIVES) if (tags[tag]) delete line.downSince[tag]\n  line.tags = { ...tags }\n  line.at = now\n  line.problem = null\n  return true\n}\n\n/** A cause found by the PLC node, such as a refused login. Shown instead of the network advice until data arrives. */\nfunction problem (state, config, { reason, action }, now) {\n  lineState(state, config.id).problem = { reason, action, at: now }\n}\n\n/** What the line is doing, why, and what the operator can do next. */\nfunction status (state, config, now) {\n  const line = lineState(state, config.id)\n  if (!line.at && now - state.since <= STALE_MS) return { code: 'waiting', label: 'Connecting', reason: 'Waiting for the first reading' }\n  if ((!line.at || now - line.at > STALE_MS) && line.problem && now - line.problem.at < PROBLEM_MS) {\n    return { code: 'offline', label: 'No data', reason: line.problem.reason, action: line.problem.action }\n  }\n  if (!line.at || now - line.at > STALE_MS) return { code: 'offline', label: 'No data', reason: ALARMS.comm.text, action: ALARMS.comm.help }\n  const t = line.tags\n  if (t.motor && t.horn) return { code: 'fault', label: 'Fault', reason: ALARMS.conflict.text, action: ALARMS.conflict.help }\n  if (t.motor) return { code: 'running', label: 'Running', reason: 'Motor command on' }\n  if (t.horn) return { code: 'starting', label: 'Starting', reason: 'Horn on, motor starts next', remaining: Math.max(0, 3000 - (now - line.hornSince)) }\n  const open = PERMISSIVES.filter(k => t[k] === false).map(k => labelOf(config, k))\n  if (open.length) return { code: 'blocked', label: 'Blocked', reason: `${open.join(', ')} open`, action: `Restore ${open.join(', ')}, then release and press Start.` }\n  if (t.start && t.armed === false) return { code: 'release', label: 'Release Start', reason: 'Start is held', action: 'Release Start once, then press it again.' }\n  return { code: 'ready', label: 'Ready', reason: 'All permissives healthy', action: 'Press Start at the machine.' }\n}\n\n/** true = present, false = absent, undefined = cannot be known right now. */\nfunction conditions (state, config, now, st) {\n  const line = lineState(state, config.id)\n  if (st.code === 'waiting') return {}\n  if (st.code === 'offline') return { comm: true }\n  const t = line.tags\n  return {\n    comm: false,\n    estop: t.estopOk === false,\n    guard: t.guardOk === false,\n    conflict: t.motor && t.horn,\n    slowStart: t.horn && !t.motor && now - line.hornSince > START_LIMIT_MS\n  }\n}\n\nfunction tick (state, configs, now) {\n  const raised = []\n  for (const config of configs) {\n    const line = lineState(state, config.id)\n    const st = status(state, config, now)\n    const last = line.history[line.history.length - 1]\n    // Nothing is known after the last good sample, so the gap starts there.\n    if (!last || last.code !== st.code) line.history.push({ code: st.code, from: st.code === 'offline' ? Math.max(line.at, last ? last.from : state.since) : now })\n    while (line.history.length > 1 && line.history[1].from < now - WINDOW_MS) line.history.shift()\n\n    const present = conditions(state, config, now, st)\n    for (const code of Object.keys(ALARMS)) {\n      const key = `${config.id}:${code}`\n      const alarm = state.alarms[key]\n      const guard = labelOf(config, 'guardOk')\n      const { prio, text = `${guard} open`, help = `Restore ${guard}, then release and press Start.` } = ALARMS[code]\n      if (present[code] && (!alarm || alarm.cleared)) {\n        state.alarms[key] = { key, line: config.id, prio, text, help, raised: now, cleared: 0, acked: 0, by: '', shelvedUntil: (alarm && alarm.shelvedUntil) || 0 }\n        log(state, now, config.id, text, prio)\n        if (!state.alarms[key].shelvedUntil) raised.push(state.alarms[key])\n      } else if (present[code] === false && alarm && !alarm.cleared) {\n        alarm.cleared = now\n        log(state, now, config.id, `Cleared: ${alarm.text}`)\n      }\n    }\n  }\n  for (const [key, alarm] of Object.entries(state.alarms)) {\n    if (alarm.shelvedUntil && alarm.shelvedUntil <= now) { alarm.shelvedUntil = 0; log(state, now, alarm.line, `Shelving ended: ${alarm.text}`) }\n    if (alarm.cleared && alarm.acked && !alarm.shelvedUntil) delete state.alarms[key]\n  }\n  return raised\n}\n\n/** Alarm commands from the dashboard. They change this list only; nothing is sent to a PLC. */\nfunction command (state, cmd, now, by) {\n  const action = cmd && cmd.action\n  const targets = action === 'ackAll'\n    ? Object.values(state.alarms).filter(a => !a.acked && !a.shelvedUntil)\n    : [cmd && Object.hasOwn(state.alarms, String(cmd.key)) && state.alarms[cmd.key]].filter(Boolean)\n  for (const alarm of targets) {\n    if ((action === 'ack' || action === 'ackAll') && !alarm.acked) {\n      alarm.acked = now\n      alarm.by = by\n      log(state, now, alarm.line, `Acknowledged by ${by}: ${alarm.text}`)\n    } else if (action === 'shelve' && alarm.prio > 1 && !alarm.shelvedUntil) {\n      alarm.shelvedUntil = now + SHELVE_MS\n      log(state, now, alarm.line, `Shelved for 10 min by ${by}: ${alarm.text}`)\n    } else if (action === 'unshelve' && alarm.shelvedUntil) {\n      alarm.shelvedUntil = 0\n      log(state, now, alarm.line, `Unshelved by ${by}: ${alarm.text}`)\n    }\n  }\n}\n\nfunction view (state, configs, now) {\n  const lines = configs.map(config => {\n    const line = lineState(state, config.id)\n    const st = status(state, config, now)\n    const live = !['waiting', 'offline'].includes(st.code)\n    return {\n      id: config.id, name: config.name, cpu: config.cpu, protocol: config.protocol, endpoint: config.endpoint, simulated: config.simulated,\n      status: st, live, tags: line.tags, addresses: config.tags, labels: config.labels || {}, age: line.at ? now - line.at : null,\n      interval: line.gaps.length ? Math.round(line.gaps.reduce((a, b) => a + b, 0) / line.gaps.length) : null,\n      gap: line.gaps.length ? line.gaps[line.gaps.length - 1] : null,\n      starts: line.starts, trips: line.trips, runMs: line.runMs, lastStop: line.lastStop, history: line.history\n    }\n  })\n  const alarms = Object.values(state.alarms).map(a => ({ ...a, name: configs.find(c => c.id === a.line)?.name || a.line }))\n    .sort((a, b) => !!a.acked - !!b.acked || !!a.cleared - !!b.cleared || a.prio - b.prio || b.raised - a.raised)\n  return { now, since: state.since, windowMs: WINDOW_MS, lines, alarms, events: state.events.slice(0, 100).map(e => ({ ...e, name: configs.find(c => c.id === e.line)?.name || e.line })) }\n}\n\n/** Saved between restarts: alarms, events and counters. Live values are not, so old readings never look current. */\nfunction snapshot (state) {\n  const lines = Object.fromEntries(Object.entries(state.lines).map(([id, { starts, trips, runMs, lastStop }]) => [id, { starts, trips, runMs, lastStop }]))\n  return { alarms: state.alarms, events: state.events, lines }\n}\n\nfunction restore (saved, configs, now) {\n  const state = newState(now)\n  if (!saved || typeof saved !== 'object') return state\n  const known = id => configs.some(c => c.id === id)\n  state.events = Array.isArray(saved.events) ? saved.events : []\n  for (const [key, alarm] of Object.entries(saved.alarms || {})) if (known(alarm.line)) state.alarms[key] = { ...alarm }\n  for (const [id, counters] of Object.entries(saved.lines || {})) if (known(id)) Object.assign(lineState(state, id), counters)\n  return state\n}\n\n\n// ---- Node-RED glue ----\nconst configs = context.get('configs')\nconst now = Date.now()\nlet state = context.get('state')\nif (!state) {\n  state = restore(context.get('saved', 'disk'), configs, now)\n  context.set('state', state)\n}\nif (msg.topic === 'sample') {\n  const config = configs.find(c => c.id === msg.line)\n  if (config) sample(state, config, msg.tags, now)\n  return\n}\nif (msg.topic === 'problem') {\n  const config = configs.find(c => c.id === msg.line)\n  if (config) problem(state, config, msg.problem, now)\n  return\n}\nif (msg.topic === 'command') {\n  const client = msg._client || {}\n  const by = client.user?.name || client.user?.username || (client.socketIp ? `station ${client.socketIp.replace('::ffff:', '')}` : 'operator')\n  command(state, msg.payload, now, by)\n}\nconst raised = tick(state, configs, now)\nconst events = state.events[0]?.at || 0\nif (events !== context.get('savedAt') || msg.topic === 'command' || now - (context.get('savedTime') || 0) > 60000) {\n  context.set('saved', snapshot(state), 'disk')\n  context.set('savedAt', events)\n  context.set('savedTime', now)\n}\nconst data = view(state, configs, now)\nglobal.set('hmi', data)\nconst urgent = raised.filter(a => a.prio < 3)\nconst notice = urgent.length ? { payload: urgent.map(a => `${configs.find(c => c.id === a.line).name}: ${a.text}`).join('\\n'), ui_update: { color: urgent.some(a => a.prio === 1) ? '#c62828' : '#8a5a00' } } : null\nconst slow = msg.topic === 'tick' && now - (context.get('slowAt') || 0) >= 2000\nif (slow) context.set('slowAt', now)\nconst rows = slow ? { payload: data.lines.map(l => ({ plc: l.name, protocol: l.protocol, endpoint: l.endpoint, source: l.simulated ? 'Simulator' : 'PLC', state: l.live ? 'Good' : l.status.label, interval: l.interval === null ? '-' : `${l.interval} ms`, age: l.age === null ? '-' : `${(l.age / 1000).toFixed(1)} s` })) } : null\nconst points = slow ? data.lines.filter(l => l.live && l.gap !== null).map(l => ({ topic: l.name, payload: l.gap })) : null\nreturn [{ payload: data }, notice, rows, points]",
+    "func": "// Line status and alarm engine. build.mjs copies this file into the \"Engine\" function node.\n// Pure functions: every call receives the time, so the tests control the clock.\nconst STALE_MS = 3000 // no complete sample for this long: the line is offline\nconst PROBLEM_MS = 60 * 1000 // the PLC node repeats a problem on every retry\nconst START_LIMIT_MS = 4500 // the horn phase takes 3 s; allow polling delay on top\nconst SHELVE_MS = 10 * 60 * 1000\nconst WINDOW_MS = 10 * 60 * 1000 // state history shown per line\nconst EVENT_LIMIT = 300\nconst PERMISSIVES = ['estopOk', 'guardOk', 'stopOk']\nconst ALARMS = {\n  estop: { prio: 1, text: 'E-stop status open', help: 'Check the emergency stop and reset it at the machine.' },\n  conflict: { prio: 1, text: 'Motor and horn on together', help: 'The ladder never allows this. Check the address map and the PLC program.' },\n  comm: { prio: 2, text: 'No valid data from the PLC', help: 'Check power, network and PLC address. Shown values are not live.' },\n  guard: { prio: 2 }, // text and help use the line's own name for this input\n  slowStart: { prio: 3, text: 'Start delay too long', help: 'The horn is still on after 4.5 s. Check the start timer in the PLC.' }\n}\n\nfunction newState (now) {\n  return { since: now, lines: {}, alarms: {}, events: [] }\n}\n\nfunction lineState (state, id) {\n  return state.lines[id] ||= { tags: null, at: 0, downSince: {}, hornSince: 0, starts: 0, trips: 0, runMs: 0, lastStop: null, history: [], gaps: [] }\n}\n\nfunction log (state, now, line, text, prio) {\n  state.events.unshift({ at: now, line, text, prio: prio || 0 })\n  state.events.length = Math.min(state.events.length, EVENT_LIMIT)\n}\n\nconst labelOf = (config, tag) => (config.labels && config.labels[tag]) || { estopOk: 'E-stop', guardOk: 'Guard', stopOk: 'Stop' }[tag]\n\n/** Store one poll result. An incomplete or non-boolean sample is refused, so it ages into \"offline\" instead of looking valid. */\nfunction sample (state, config, tags, now) {\n  const wanted = Object.keys(config.tags)\n  if (!tags || !wanted.every(k => typeof tags[k] === 'boolean')) return false\n  const line = lineState(state, config.id)\n  const before = line.tags\n  const live = before && now - line.at <= STALE_MS\n  if (line.at) { line.gaps.push(now - line.at); if (line.gaps.length > 20) line.gaps.shift() }\n\n  for (const tag of PERMISSIVES) {\n    if (!(tag in config.tags)) continue\n    if (tags[tag]) { if (!before || before[tag]) delete line.downSince[tag] } else line.downSince[tag] ||= now\n  }\n  const active = tags.motor || tags.horn\n  const wasActive = before && (before.motor || before.horn)\n  if (live && active && !wasActive) { line.starts++; log(state, now, config.id, 'Start accepted') }\n  if (live && wasActive && !active) {\n    // Inputs and outputs may come from different PLC scans, so an input that opened one poll earlier still counts.\n    const causes = Object.entries(line.downSince).sort((a, b) => a[1] - b[1])\n    const first = causes.filter(c => c[1] === causes[0][1]).map(c => labelOf(config, c[0]))\n    line.lastStop = { at: now, first, together: first.length > 1 }\n    if (causes.some(c => c[0] !== 'stopOk')) line.trips++\n    log(state, now, config.id, first.length ? `Stopped by ${first.join(' and ')}` : 'Stopped; cause not seen between polls')\n  }\n  if (live && before.motor && tags.motor) line.runMs += now - line.at\n  line.hornSince = tags.horn ? ((live && line.hornSince) || now) : 0\n  for (const tag of PERMISSIVES) if (tags[tag]) delete line.downSince[tag]\n  line.tags = { ...tags }\n  line.at = now\n  line.problem = null\n  return true\n}\n\n/** A cause found by the PLC node, such as a refused login. Shown instead of the network advice until data arrives. */\nfunction problem (state, config, { reason, action }, now) {\n  lineState(state, config.id).problem = { reason, action, at: now }\n}\n\n/** What the line is doing, why, and what the operator can do next. */\nfunction status (state, config, now) {\n  const line = lineState(state, config.id)\n  if (!line.at && now - state.since <= STALE_MS) return { code: 'waiting', label: 'Connecting', reason: 'Waiting for the first reading' }\n  if ((!line.at || now - line.at > STALE_MS) && line.problem && now - line.problem.at < PROBLEM_MS) {\n    return { code: 'offline', label: 'No data', reason: line.problem.reason, action: line.problem.action }\n  }\n  if (!line.at || now - line.at > STALE_MS) return { code: 'offline', label: 'No data', reason: ALARMS.comm.text, action: ALARMS.comm.help }\n  const t = line.tags\n  if (t.motor && t.horn) return { code: 'fault', label: 'Fault', reason: ALARMS.conflict.text, action: ALARMS.conflict.help }\n  if (t.motor) return { code: 'running', label: 'Running', reason: 'Motor command on' }\n  if (t.horn) return { code: 'starting', label: 'Starting', reason: 'Horn on, motor starts next', remaining: Math.max(0, 3000 - (now - line.hornSince)) }\n  const open = PERMISSIVES.filter(k => t[k] === false).map(k => labelOf(config, k))\n  if (open.length) return { code: 'blocked', label: 'Blocked', reason: `${open.join(', ')} open`, action: `Restore ${open.join(', ')}, then release and press Start.` }\n  if (t.start && t.armed === false) return { code: 'release', label: 'Release Start', reason: 'Start is held', action: 'Release Start once, then press it again.' }\n  return { code: 'ready', label: 'Ready', reason: 'All permissives healthy', action: 'Press Start at the machine.' }\n}\n\n/** true = present, false = absent, undefined = cannot be known right now. */\nfunction conditions (state, config, now, st) {\n  const line = lineState(state, config.id)\n  if (st.code === 'waiting') return {}\n  if (st.code === 'offline') return { comm: true }\n  const t = line.tags\n  return {\n    comm: false,\n    estop: t.estopOk === false,\n    guard: t.guardOk === false,\n    conflict: t.motor && t.horn,\n    slowStart: t.horn && !t.motor && now - line.hornSince > START_LIMIT_MS\n  }\n}\n\nfunction tick (state, configs, now) {\n  const raised = []\n  for (const config of configs) {\n    const line = lineState(state, config.id)\n    const st = status(state, config, now)\n    const last = line.history[line.history.length - 1]\n    // Nothing is known after the last good sample, so the gap starts there.\n    if (!last || last.code !== st.code) line.history.push({ code: st.code, from: st.code === 'offline' ? Math.max(line.at, last ? last.from : state.since) : now })\n    while (line.history.length > 1 && line.history[1].from < now - WINDOW_MS) line.history.shift()\n\n    const present = conditions(state, config, now, st)\n    for (const code of Object.keys(ALARMS)) {\n      const key = `${config.id}:${code}`\n      const alarm = state.alarms[key]\n      const guard = labelOf(config, 'guardOk')\n      const { prio, text = `${guard} open`, help = `Restore ${guard}, then release and press Start.` } = ALARMS[code]\n      if (present[code] && (!alarm || alarm.cleared)) {\n        state.alarms[key] = { key, line: config.id, prio, text, help, raised: now, cleared: 0, acked: 0, by: '', shelvedUntil: (alarm && alarm.shelvedUntil) || 0 }\n        log(state, now, config.id, text, prio)\n        if (!state.alarms[key].shelvedUntil) raised.push(state.alarms[key])\n      } else if (present[code] === false && alarm && !alarm.cleared) {\n        alarm.cleared = now\n        log(state, now, config.id, `Cleared: ${alarm.text}`)\n      }\n    }\n  }\n  for (const [key, alarm] of Object.entries(state.alarms)) {\n    if (alarm.shelvedUntil && alarm.shelvedUntil <= now) { alarm.shelvedUntil = 0; log(state, now, alarm.line, `Shelving ended: ${alarm.text}`) }\n    if (alarm.cleared && alarm.acked && !alarm.shelvedUntil) delete state.alarms[key]\n  }\n  return raised\n}\n\n/** Alarm commands from the dashboard. They change this list only; nothing is sent to a PLC. */\nfunction command (state, cmd, now, by) {\n  const action = cmd && cmd.action\n  const targets = action === 'ackAll'\n    ? Object.values(state.alarms).filter(a => !a.acked && !a.shelvedUntil)\n    : [cmd && Object.hasOwn(state.alarms, String(cmd.key)) && state.alarms[cmd.key]].filter(Boolean)\n  for (const alarm of targets) {\n    if ((action === 'ack' || action === 'ackAll') && !alarm.acked) {\n      alarm.acked = now\n      alarm.by = by\n      log(state, now, alarm.line, `Acknowledged by ${by}: ${alarm.text}`)\n    } else if (action === 'shelve' && alarm.prio > 1 && !alarm.shelvedUntil) {\n      alarm.shelvedUntil = now + SHELVE_MS\n      log(state, now, alarm.line, `Shelved for 10 min by ${by}: ${alarm.text}`)\n    } else if (action === 'unshelve' && alarm.shelvedUntil) {\n      alarm.shelvedUntil = 0\n      log(state, now, alarm.line, `Unshelved by ${by}: ${alarm.text}`)\n    }\n  }\n}\n\nfunction view (state, configs, now) {\n  const lines = configs.map(config => {\n    const line = lineState(state, config.id)\n    const st = status(state, config, now)\n    const live = !['waiting', 'offline'].includes(st.code)\n    return {\n      id: config.id, name: config.name, cpu: config.cpu, protocol: config.protocol, endpoint: config.endpoint, simulated: config.simulated,\n      status: st, live, tags: line.tags, addresses: config.tags, labels: config.labels || {}, age: line.at ? now - line.at : null,\n      interval: line.gaps.length ? Math.round(line.gaps.reduce((a, b) => a + b, 0) / line.gaps.length) : null,\n      gap: line.gaps.length ? line.gaps[line.gaps.length - 1] : null,\n      starts: line.starts, trips: line.trips, runMs: line.runMs, lastStop: line.lastStop, history: line.history\n    }\n  })\n  const alarms = Object.values(state.alarms).map(a => ({ ...a, name: configs.find(c => c.id === a.line)?.name || a.line }))\n    .sort((a, b) => !!a.acked - !!b.acked || !!a.cleared - !!b.cleared || a.prio - b.prio || b.raised - a.raised)\n  return { now, since: state.since, windowMs: WINDOW_MS, lines, alarms, events: state.events.slice(0, 100).map(e => ({ ...e, name: configs.find(c => c.id === e.line)?.name || e.line })) }\n}\n\n/** Saved between restarts: alarms, events and counters. Live values are not, so old readings never look current. */\nfunction snapshot (state) {\n  const lines = Object.fromEntries(Object.entries(state.lines).map(([id, { starts, trips, runMs, lastStop }]) => [id, { starts, trips, runMs, lastStop }]))\n  return { alarms: state.alarms, events: state.events, lines }\n}\n\nfunction restore (saved, configs, now) {\n  const state = newState(now)\n  if (!saved || typeof saved !== 'object') return state\n  const known = id => configs.some(c => c.id === id)\n  state.events = Array.isArray(saved.events) ? saved.events : []\n  for (const [key, alarm] of Object.entries(saved.alarms || {})) if (known(alarm.line)) state.alarms[key] = { ...alarm }\n  for (const [id, counters] of Object.entries(saved.lines || {})) if (known(id)) Object.assign(lineState(state, id), counters)\n  return state\n}\n\n\n// ---- Node-RED glue ----\nconst configs = context.get('configs')\nconst now = Date.now()\nlet state = context.get('state')\nif (!state) {\n  state = restore(context.get('saved', 'disk'), configs, now)\n  context.set('state', state)\n}\nif (msg.topic === 'sample') {\n  const config = configs.find(c => c.id === msg.line)\n  const refused = Object.entries(msg.refused || {})\n  if (!config) return\n  if (refused.length) problem(state, config, { reason: `The PLC refused to read ${refused.map(([tag]) => `${config.labels?.[tag] || tag} (${config.tags[tag]})`).join(', ')}. ${refused[0][1]}`, action: 'Check these addresses in plcs.json and in the PLC program.' }, now)\n  else sample(state, config, msg.tags, now)\n  return\n}\nif (msg.topic === 'problem') {\n  const config = configs.find(c => c.id === msg.line)\n  if (config) problem(state, config, msg.problem, now)\n  return\n}\nif (msg.topic === 'command') {\n  const client = msg._client || {}\n  const by = client.user?.name || client.user?.username || (client.socketIp ? `station ${client.socketIp.replace('::ffff:', '')}` : 'operator')\n  command(state, msg.payload, now, by)\n}\nconst raised = tick(state, configs, now)\nconst events = state.events[0]?.at || 0\nif (events !== context.get('savedAt') || msg.topic === 'command' || now - (context.get('savedTime') || 0) > 60000) {\n  context.set('saved', snapshot(state), 'disk')\n  context.set('savedAt', events)\n  context.set('savedTime', now)\n}\nconst data = view(state, configs, now)\nglobal.set('hmi', data)\nconst urgent = raised.filter(a => a.prio < 3)\nconst notice = urgent.length ? { payload: urgent.map(a => `${configs.find(c => c.id === a.line).name}: ${a.text}`).join('\\n'), ui_update: { color: urgent.some(a => a.prio === 1) ? '#c62828' : '#8a5a00' } } : null\nconst slow = msg.topic === 'tick' && now - (context.get('slowAt') || 0) >= 2000\nif (slow) context.set('slowAt', now)\nconst rows = slow ? { payload: data.lines.map(l => ({ plc: l.name, protocol: l.protocol, endpoint: l.endpoint, source: l.simulated ? 'Simulator' : 'PLC', state: l.live ? 'Good' : l.status.label, interval: l.interval === null ? '-' : `${l.interval} ms`, age: l.age === null ? '-' : `${(l.age / 1000).toFixed(1)} s` })) } : null\nconst points = slow ? data.lines.filter(l => l.live && l.gap !== null).map(l => ({ topic: l.name, payload: l.gap })) : null\nreturn [{ payload: data }, notice, rows, points]",
     "outputs": 4,
     "timeout": 0,
     "noerr": 0,
@@ -603,7 +603,7 @@
     "connmode": "rack-slot",
     "adapter": "",
     "busaddr": "2",
-    "cycletime": "500",
+    "cycletime": "0",
     "timeout": "2000",
     "verbose": "default",
     "vartable": [
@@ -634,39 +634,80 @@
     ]
   },
   {
-    "id": "612559f6d471eddd",
-    "type": "s7 in",
-    "name": "Read variables",
-    "endpoint": "13d28fed9becbe66",
-    "mode": "all",
-    "variable": "",
-    "diff": false,
+    "id": "fccf2741decda5ad",
+    "type": "inject",
     "z": "07a3a577d1626fde",
+    "name": "Every 0.5 s",
+    "props": [
+      {
+        "p": "topic",
+        "vt": "str"
+      }
+    ],
+    "repeat": "0.5",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 1,
+    "topic": "tick",
     "x": 130,
     "y": 80,
     "wires": [
       [
-        "46bab410c4eb1db9"
+        "d1ecb0ea48346388"
       ]
     ]
   },
   {
-    "id": "46bab410c4eb1db9",
+    "id": "d1ecb0ea48346388",
     "type": "function",
     "z": "07a3a577d1626fde",
-    "name": "To common tags",
-    "func": "const tags = msg.payload\nreturn { topic: 'sample', line: 'siemens', tags }",
-    "outputs": 1,
+    "name": "Poll",
+    "func": "// Reads one PLC, one request at a time. drivers.mjs copies this file into the \"Poll\" function nodes.\n// A PLC refuses a whole request if one address in it is wrong. The request is then split until that\n// address is found, so the other values stay visible. Every call receives the time, for the tests.\nconst WAIT_MS = 2500 // longer than the time limits of the PLC nodes\nconst RECHECK_MS = 5000 // a refused address may exist after the next download to the PLC\n\n/** `groups` are lists of items. Each list is read with one request. An item has at least a `key`. */\nconst newPoll = groups => ({ first: groups, groups, refused: {}, queue: [], values: {}, number: 0, sentAt: 0, checkedAt: 0, checks: 0 })\n\nfunction next (state, now) {\n  if (!state.queue.length) return { sample: { values: state.values, refused: Object.fromEntries(Object.entries(state.refused).map(([key, r]) => [key, r.reason])) } }\n  state.sentAt = now\n  state.number++\n  return { group: state.queue[0] }\n}\n\n/** Every 0.5 s. Returns { group } to read, { sample } when there is nothing to read, or {} while an answer is due. */\nfunction tick (state, now) {\n  if (state.sentAt && now - state.sentAt < WAIT_MS) return {}\n  state.queue = [...state.groups]\n  state.values = {}\n  const refused = Object.values(state.refused)\n  if (refused.length && now - state.checkedAt >= RECHECK_MS) {\n    state.queue.push([refused[state.checks++ % refused.length].item])\n    state.checkedAt = now\n  }\n  return next(state, now)\n}\n\n/** The PLC answered the last request with these values. */\nfunction answer (state, values, now) {\n  const group = state.queue.shift()\n  Object.assign(state.values, values)\n  // An address that works again: read everything together again and find the ones that are still refused.\n  if (group.some(item => state.refused[item.key])) state.groups = state.first\n  for (const item of group) delete state.refused[item.key]\n  return next(state, now)\n}\n\n/** The PLC refused the last request. */\nfunction refuse (state, reason, now) {\n  const group = state.queue.shift()\n  const half = Math.ceil(group.length / 2)\n  const parts = group.length > 1 ? [group.slice(0, half), group.slice(half)] : []\n  if (!parts.length) {\n    if (!Object.keys(state.refused).length) state.checkedAt = now\n    state.refused[group[0].key] = { item: group[0], reason }\n  }\n  state.groups = state.groups.flatMap(g => g === group ? parts : [g])\n  state.queue.unshift(...parts)\n  return next(state, now)\n}\n\n/** No usable answer, for example a lost connection. The round is dropped, so the last values become old. */\nfunction lose (state) { state.sentAt = 0 }\n\n\n// ---- S7comm ----\nconst groups = [\n  [{\"key\":\"start\"},{\"key\":\"stopOk\"},{\"key\":\"estopOk\"},{\"key\":\"guardOk\"},{\"key\":\"motor\"},{\"key\":\"horn\"}]\n]\nconst request = group => ({ names: group.map(i => i.key) })\nconst values = (group, data) => data\nconst refusal = text => /^Error returned from request of .*\"(Accessing the object not allowed|Invalid address|Data type not supported|Data type inconsistent|Object does not exist)\"$/.exec(text)?.[1]\n\n// ---- Node-RED glue ----\nlet state = context.get('poll')\nif (!state) context.set('poll', state = newPoll(groups))\nconst now = Date.now()\nlet step\nif (msg.topic === 'tick') step = tick(state, now)\nelse if (msg.poll !== state.number || !state.sentAt) return // a late answer\nelse if (!msg.error) step = answer(state, values(state.queue[0], msg.payload), now)\nelse {\n  const text = msg.error.message.replace(/^Error: /, '')\n  const reason = refusal(text)\n  if (reason) step = refuse(state, reason, now)\n  else {\n    lose(state)\n    if (text && text !== context.get('reported')) node.warn(`Siemens S7-1200: ${text}`) // once per cause, however long the PLC stays off\n    context.set('reported', text)\n    return\n  }\n}\nif (step.group) return [{ ...request(step.group), poll: state.number }, null]\nif (!step.sample) return\nstate.sentAt = 0\ncontext.set('reported', '')\nreturn [null, { topic: 'sample', line: 'siemens', tags: step.sample.values, refused: step.sample.refused }]",
+    "outputs": 2,
     "timeout": 0,
     "noerr": 0,
-    "initialize": "",
+    "initialize": "context.set('poll', undefined)",
     "finalize": "",
     "libs": [],
-    "x": 360,
+    "x": 330,
     "y": 80,
     "wires": [
       [
+        "0e0c9c500fa33d58"
+      ],
+      [
         "328f121cf812be57"
+      ]
+    ]
+  },
+  {
+    "id": "0e0c9c500fa33d58",
+    "type": "s7 read",
+    "name": "Read variables",
+    "endpoint": "13d28fed9becbe66",
+    "z": "07a3a577d1626fde",
+    "x": 540,
+    "y": 160,
+    "wires": [
+      [
+        "d1ecb0ea48346388"
+      ]
+    ]
+  },
+  {
+    "id": "0ec947fe28a8a811",
+    "type": "catch",
+    "z": "07a3a577d1626fde",
+    "name": "Read failed",
+    "scope": [
+      "0e0c9c500fa33d58"
+    ],
+    "uncaught": false,
+    "x": 130,
+    "y": 160,
+    "wires": [
+      [
+        "d1ecb0ea48346388"
       ]
     ]
   },
@@ -679,7 +720,7 @@
     "links": [
       "fbaba15f411b99d0"
     ],
-    "x": 590,
+    "x": 560,
     "y": 80,
     "wires": []
   },
@@ -711,67 +752,86 @@
     "autoConnect": true
   },
   {
-    "id": "e0cefaef23a3e1a7",
+    "id": "07c85e2c1ba1c220",
     "type": "inject",
+    "z": "0bc389e44b989f99",
     "name": "Every 0.5 s",
     "props": [
       {
-        "p": "payload"
+        "p": "topic",
+        "vt": "str"
       }
     ],
-    "payload": "",
-    "payloadType": "date",
     "repeat": "0.5",
     "crontab": "",
     "once": true,
     "onceDelay": 1,
-    "topic": "",
-    "z": "0bc389e44b989f99",
+    "topic": "tick",
     "x": 130,
     "y": 80,
     "wires": [
       [
-        "c528d5c0cc78419f"
+        "a39c82154bf5c87c"
       ]
     ]
   },
   {
-    "id": "c528d5c0cc78419f",
+    "id": "a39c82154bf5c87c",
+    "type": "function",
+    "z": "0bc389e44b989f99",
+    "name": "Poll",
+    "func": "// Reads one PLC, one request at a time. drivers.mjs copies this file into the \"Poll\" function nodes.\n// A PLC refuses a whole request if one address in it is wrong. The request is then split until that\n// address is found, so the other values stay visible. Every call receives the time, for the tests.\nconst WAIT_MS = 2500 // longer than the time limits of the PLC nodes\nconst RECHECK_MS = 5000 // a refused address may exist after the next download to the PLC\n\n/** `groups` are lists of items. Each list is read with one request. An item has at least a `key`. */\nconst newPoll = groups => ({ first: groups, groups, refused: {}, queue: [], values: {}, number: 0, sentAt: 0, checkedAt: 0, checks: 0 })\n\nfunction next (state, now) {\n  if (!state.queue.length) return { sample: { values: state.values, refused: Object.fromEntries(Object.entries(state.refused).map(([key, r]) => [key, r.reason])) } }\n  state.sentAt = now\n  state.number++\n  return { group: state.queue[0] }\n}\n\n/** Every 0.5 s. Returns { group } to read, { sample } when there is nothing to read, or {} while an answer is due. */\nfunction tick (state, now) {\n  if (state.sentAt && now - state.sentAt < WAIT_MS) return {}\n  state.queue = [...state.groups]\n  state.values = {}\n  const refused = Object.values(state.refused)\n  if (refused.length && now - state.checkedAt >= RECHECK_MS) {\n    state.queue.push([refused[state.checks++ % refused.length].item])\n    state.checkedAt = now\n  }\n  return next(state, now)\n}\n\n/** The PLC answered the last request with these values. */\nfunction answer (state, values, now) {\n  const group = state.queue.shift()\n  Object.assign(state.values, values)\n  // An address that works again: read everything together again and find the ones that are still refused.\n  if (group.some(item => state.refused[item.key])) state.groups = state.first\n  for (const item of group) delete state.refused[item.key]\n  return next(state, now)\n}\n\n/** The PLC refused the last request. */\nfunction refuse (state, reason, now) {\n  const group = state.queue.shift()\n  const half = Math.ceil(group.length / 2)\n  const parts = group.length > 1 ? [group.slice(0, half), group.slice(half)] : []\n  if (!parts.length) {\n    if (!Object.keys(state.refused).length) state.checkedAt = now\n    state.refused[group[0].key] = { item: group[0], reason }\n  }\n  state.groups = state.groups.flatMap(g => g === group ? parts : [g])\n  state.queue.unshift(...parts)\n  return next(state, now)\n}\n\n/** No usable answer, for example a lost connection. The round is dropped, so the last values become old. */\nfunction lose (state) { state.sentAt = 0 }\n\n\n// ---- FINS/UDP ----\nconst groups = [\n  [{\"key\":\"start\",\"type\":\"BOOL\",\"addresses\":[\"CIO0.00\"]},{\"key\":\"stopOk\",\"type\":\"BOOL\",\"addresses\":[\"CIO0.01\"]},{\"key\":\"guardOk\",\"type\":\"BOOL\",\"addresses\":[\"CIO1.00\"]},{\"key\":\"motor\",\"type\":\"BOOL\",\"addresses\":[\"CIO101.00\"]},{\"key\":\"horn\",\"type\":\"BOOL\",\"addresses\":[\"CIO100.00\"]},{\"key\":\"armed\",\"type\":\"BOOL\",\"addresses\":[\"W0.01\"]},{\"key\":\"run\",\"type\":\"BOOL\",\"addresses\":[\"W0.00\"]}]\n]\nconst decode = (data, i, type) => {\n  if (type === 'BOOL') return data?.[i]\n  const words = ['DINT', 'UDINT', 'DWORD', 'REAL'].includes(type) ? 2 : 1\n  const bytes = Buffer.alloc(4)\n  for (let n = 0; n < words; n++) {\n    if (!Number.isInteger(data?.[i + n])) return undefined\n    bytes.writeUInt16LE(data[i + n] & 0xffff, n * 2)\n  }\n  return { INT: () => bytes.readInt16LE(), DINT: () => bytes.readInt32LE(), REAL: () => bytes.readFloatLE() }[type]?.() ?? bytes.readUInt32LE()\n}\nconst request = group => ({ address: group.flatMap(i => i.addresses).join(',') })\nconst values = (group, data) => {\n  let at = 0\n  return Object.fromEntries(group.map(i => [i.key, decode(data, (at += i.addresses.length) - i.addresses.length, i.type)]))\n}\nconst refusal = text => {\n  const [, code, reason] = /endCode: (11..), endCodeDescription:(?:Parameter Error: )?(.*?)[.]?$/.exec(text) || []\n  return code && `${reason} (FINS end code ${code})`\n}\n\n// ---- Node-RED glue ----\nlet state = context.get('poll')\nif (!state) context.set('poll', state = newPoll(groups))\nconst now = Date.now()\nlet step\nif (msg.topic === 'tick') step = tick(state, now)\nelse if (msg.poll !== state.number || !state.sentAt) return // a late answer\nelse if (!msg.error) step = answer(state, values(state.queue[0], msg.payload), now)\nelse {\n  const text = msg.error.message.replace(/^Error: /, '')\n  const reason = refusal(text)\n  if (reason) step = refuse(state, reason, now)\n  else {\n    lose(state)\n    if (text && text !== context.get('reported')) node.warn(`Omron CP1H: ${text}`) // once per cause, however long the PLC stays off\n    context.set('reported', text)\n    return\n  }\n}\nif (step.group) return [{ ...request(step.group), poll: state.number }, null]\nif (!step.sample) return\nstate.sentAt = 0\ncontext.set('reported', '')\nreturn [null, { topic: 'sample', line: 'omron', tags: step.sample.values, refused: step.sample.refused }]",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "context.set('poll', undefined)",
+    "finalize": "",
+    "libs": [],
+    "x": 330,
+    "y": 80,
+    "wires": [
+      [
+        "c80171f5d81e0db1"
+      ],
+      [
+        "0d6cc64df6e1b0d0"
+      ]
+    ]
+  },
+  {
+    "id": "c80171f5d81e0db1",
     "type": "FINS Read Multiple",
-    "name": "Read 7 addresses",
+    "name": "Read addresses",
     "connection": "ee38bf7e9531fe0c",
-    "addressType": "str",
-    "address": "CIO0.00,CIO0.01,CIO1.00,CIO101.00,CIO100.00,W0.01,W0.00",
+    "addressType": "msg",
+    "address": "address",
     "msgPropertyType": "msg",
     "msgProperty": "payload",
     "outputFormatType": "signed",
     "outputFormat": "",
     "z": "0bc389e44b989f99",
-    "x": 360,
-    "y": 80,
+    "x": 540,
+    "y": 160,
     "wires": [
       [
-        "3a59e17981ed3428"
+        "a39c82154bf5c87c"
       ]
     ]
   },
   {
-    "id": "3a59e17981ed3428",
-    "type": "function",
+    "id": "a9d76846480f905d",
+    "type": "catch",
     "z": "0bc389e44b989f99",
-    "name": "To common tags",
-    "func": "// [signal, read, position, data type]\nconst plan = [[\"start\",0,0,\"BOOL\"],[\"stopOk\",0,1,\"BOOL\"],[\"guardOk\",0,2,\"BOOL\"],[\"motor\",0,3,\"BOOL\"],[\"horn\",0,4,\"BOOL\"],[\"armed\",0,5,\"BOOL\"],[\"run\",0,6,\"BOOL\"]]\nconst raw = [msg.payload].map(data => [data].flat()) // MC Read returns one value without an array\nconst decode = (data, i, type) => {\n  if (type === 'BOOL') return data?.[i]\n  const words = ['DINT', 'UDINT', 'DWORD', 'REAL'].includes(type) ? 2 : 1\n  const bytes = Buffer.alloc(4)\n  for (let n = 0; n < words; n++) {\n    if (!Number.isInteger(data?.[i + n])) return undefined\n    bytes.writeUInt16LE(data[i + n] & 0xffff, n * 2)\n  }\n  return { INT: () => bytes.readInt16LE(), DINT: () => bytes.readInt32LE(), REAL: () => bytes.readFloatLE() }[type]?.() ?? bytes.readUInt32LE()\n}\nconst tags = Object.fromEntries(plan.map(([key, read, i, type]) => [key, decode(raw[read], i, type)]))\nreturn { topic: 'sample', line: 'omron', tags }",
-    "outputs": 1,
-    "timeout": 0,
-    "noerr": 0,
-    "initialize": "",
-    "finalize": "",
-    "libs": [],
-    "x": 590,
-    "y": 80,
+    "name": "Read failed",
+    "scope": [
+      "c80171f5d81e0db1"
+    ],
+    "uncaught": false,
+    "x": 130,
+    "y": 160,
     "wires": [
       [
-        "0d6cc64df6e1b0d0"
+        "a39c82154bf5c87c"
       ]
     ]
   },
@@ -784,7 +844,7 @@
     "links": [
       "fbaba15f411b99d0"
     ],
-    "x": 820,
+    "x": 560,
     "y": 80,
     "wires": []
   },
@@ -814,151 +874,69 @@
     "timeout": 1000
   },
   {
-    "id": "b2ab853821c40607",
+    "id": "cc5e3a1409e01f46",
     "type": "inject",
+    "z": "d450816b99f0e355",
     "name": "Every 0.5 s",
     "props": [
       {
-        "p": "payload"
+        "p": "topic",
+        "vt": "str"
       }
     ],
-    "payload": "",
-    "payloadType": "date",
     "repeat": "0.5",
     "crontab": "",
     "once": true,
     "onceDelay": 1,
-    "topic": "",
-    "z": "d450816b99f0e355",
+    "topic": "tick",
     "x": 130,
     "y": 80,
     "wires": [
       [
-        "7e20ae3ebfba9230"
+        "b7851a0853b8e652"
       ]
     ]
   },
   {
-    "id": "7e20ae3ebfba9230",
-    "type": "MC Read",
-    "name": "Read M0-M1",
-    "topic": "",
-    "connection": "6bc0f9c4ecb0acbe",
-    "address": "M0,2",
-    "addressType": "str",
-    "outputFormat": "1",
-    "errorHandling": "throw",
-    "outputs": 1,
-    "z": "d450816b99f0e355",
-    "x": 360,
-    "y": 80,
-    "wires": [
-      [
-        "21168d048612813d"
-      ]
-    ]
-  },
-  {
-    "id": "21168d048612813d",
-    "type": "change",
-    "name": "Keep as msg.r0",
-    "rules": [
-      {
-        "t": "set",
-        "p": "r0",
-        "pt": "msg",
-        "to": "payload",
-        "tot": "msg"
-      }
-    ],
-    "z": "d450816b99f0e355",
-    "x": 590,
-    "y": 80,
-    "wires": [
-      [
-        "e619e6e544ba4e60"
-      ]
-    ]
-  },
-  {
-    "id": "e619e6e544ba4e60",
-    "type": "MC Read",
-    "name": "Read X0-X3",
-    "topic": "",
-    "connection": "6bc0f9c4ecb0acbe",
-    "address": "X0,4",
-    "addressType": "str",
-    "outputFormat": "1",
-    "errorHandling": "throw",
-    "outputs": 1,
-    "z": "d450816b99f0e355",
-    "x": 820,
-    "y": 80,
-    "wires": [
-      [
-        "9918af70f2ee4758"
-      ]
-    ]
-  },
-  {
-    "id": "9918af70f2ee4758",
-    "type": "change",
-    "name": "Keep as msg.r1",
-    "rules": [
-      {
-        "t": "set",
-        "p": "r1",
-        "pt": "msg",
-        "to": "payload",
-        "tot": "msg"
-      }
-    ],
-    "z": "d450816b99f0e355",
-    "x": 130,
-    "y": 160,
-    "wires": [
-      [
-        "a1ac78cc4f828009"
-      ]
-    ]
-  },
-  {
-    "id": "a1ac78cc4f828009",
-    "type": "MC Read",
-    "name": "Read Y0-Y1",
-    "topic": "",
-    "connection": "6bc0f9c4ecb0acbe",
-    "address": "Y0,2",
-    "addressType": "str",
-    "outputFormat": "1",
-    "errorHandling": "throw",
-    "outputs": 1,
-    "z": "d450816b99f0e355",
-    "x": 360,
-    "y": 160,
-    "wires": [
-      [
-        "70639cb862db7edf"
-      ]
-    ]
-  },
-  {
-    "id": "70639cb862db7edf",
+    "id": "b7851a0853b8e652",
     "type": "function",
     "z": "d450816b99f0e355",
-    "name": "To common tags",
-    "func": "// [signal, read, position, data type]\nconst plan = [[\"start\",1,0,\"BOOL\"],[\"stopOk\",1,1,\"BOOL\"],[\"estopOk\",1,2,\"BOOL\"],[\"guardOk\",1,3,\"BOOL\"],[\"motor\",2,0,\"BOOL\"],[\"horn\",2,1,\"BOOL\"],[\"armed\",0,0,\"BOOL\"],[\"run\",0,1,\"BOOL\"]]\nconst raw = [msg.r0, msg.r1, msg.payload].map(data => [data].flat()) // MC Read returns one value without an array\nconst decode = (data, i, type) => {\n  if (type === 'BOOL') return data?.[i]\n  const words = ['DINT', 'UDINT', 'DWORD', 'REAL'].includes(type) ? 2 : 1\n  const bytes = Buffer.alloc(4)\n  for (let n = 0; n < words; n++) {\n    if (!Number.isInteger(data?.[i + n])) return undefined\n    bytes.writeUInt16LE(data[i + n] & 0xffff, n * 2)\n  }\n  return { INT: () => bytes.readInt16LE(), DINT: () => bytes.readInt32LE(), REAL: () => bytes.readFloatLE() }[type]?.() ?? bytes.readUInt32LE()\n}\nconst tags = Object.fromEntries(plan.map(([key, read, i, type]) => [key, decode(raw[read], i, type)]))\nreturn { topic: 'sample', line: 'mitsubishi', tags }",
-    "outputs": 1,
+    "name": "Poll",
+    "func": "// Reads one PLC, one request at a time. drivers.mjs copies this file into the \"Poll\" function nodes.\n// A PLC refuses a whole request if one address in it is wrong. The request is then split until that\n// address is found, so the other values stay visible. Every call receives the time, for the tests.\nconst WAIT_MS = 2500 // longer than the time limits of the PLC nodes\nconst RECHECK_MS = 5000 // a refused address may exist after the next download to the PLC\n\n/** `groups` are lists of items. Each list is read with one request. An item has at least a `key`. */\nconst newPoll = groups => ({ first: groups, groups, refused: {}, queue: [], values: {}, number: 0, sentAt: 0, checkedAt: 0, checks: 0 })\n\nfunction next (state, now) {\n  if (!state.queue.length) return { sample: { values: state.values, refused: Object.fromEntries(Object.entries(state.refused).map(([key, r]) => [key, r.reason])) } }\n  state.sentAt = now\n  state.number++\n  return { group: state.queue[0] }\n}\n\n/** Every 0.5 s. Returns { group } to read, { sample } when there is nothing to read, or {} while an answer is due. */\nfunction tick (state, now) {\n  if (state.sentAt && now - state.sentAt < WAIT_MS) return {}\n  state.queue = [...state.groups]\n  state.values = {}\n  const refused = Object.values(state.refused)\n  if (refused.length && now - state.checkedAt >= RECHECK_MS) {\n    state.queue.push([refused[state.checks++ % refused.length].item])\n    state.checkedAt = now\n  }\n  return next(state, now)\n}\n\n/** The PLC answered the last request with these values. */\nfunction answer (state, values, now) {\n  const group = state.queue.shift()\n  Object.assign(state.values, values)\n  // An address that works again: read everything together again and find the ones that are still refused.\n  if (group.some(item => state.refused[item.key])) state.groups = state.first\n  for (const item of group) delete state.refused[item.key]\n  return next(state, now)\n}\n\n/** The PLC refused the last request. */\nfunction refuse (state, reason, now) {\n  const group = state.queue.shift()\n  const half = Math.ceil(group.length / 2)\n  const parts = group.length > 1 ? [group.slice(0, half), group.slice(half)] : []\n  if (!parts.length) {\n    if (!Object.keys(state.refused).length) state.checkedAt = now\n    state.refused[group[0].key] = { item: group[0], reason }\n  }\n  state.groups = state.groups.flatMap(g => g === group ? parts : [g])\n  state.queue.unshift(...parts)\n  return next(state, now)\n}\n\n/** No usable answer, for example a lost connection. The round is dropped, so the last values become old. */\nfunction lose (state) { state.sentAt = 0 }\n\n\n// ---- MC protocol 1E ----\nconst groups = [\n  [{\"key\":\"armed\",\"type\":\"BOOL\",\"area\":\"M\",\"at\":0,\"size\":1},{\"key\":\"run\",\"type\":\"BOOL\",\"area\":\"M\",\"at\":1,\"size\":1}],\n  [{\"key\":\"start\",\"type\":\"BOOL\",\"area\":\"X\",\"at\":0,\"size\":1},{\"key\":\"stopOk\",\"type\":\"BOOL\",\"area\":\"X\",\"at\":1,\"size\":1},{\"key\":\"estopOk\",\"type\":\"BOOL\",\"area\":\"X\",\"at\":2,\"size\":1},{\"key\":\"guardOk\",\"type\":\"BOOL\",\"area\":\"X\",\"at\":3,\"size\":1}],\n  [{\"key\":\"motor\",\"type\":\"BOOL\",\"area\":\"Y\",\"at\":0,\"size\":1},{\"key\":\"horn\",\"type\":\"BOOL\",\"area\":\"Y\",\"at\":1,\"size\":1}]\n]\nconst decode = (data, i, type) => {\n  if (type === 'BOOL') return data?.[i]\n  const words = ['DINT', 'UDINT', 'DWORD', 'REAL'].includes(type) ? 2 : 1\n  const bytes = Buffer.alloc(4)\n  for (let n = 0; n < words; n++) {\n    if (!Number.isInteger(data?.[i + n])) return undefined\n    bytes.writeUInt16LE(data[i + n] & 0xffff, n * 2)\n  }\n  return { INT: () => bytes.readInt16LE(), DINT: () => bytes.readInt32LE(), REAL: () => bytes.readFloatLE() }[type]?.() ?? bytes.readUInt32LE()\n}\nconst first = group => Math.min(...group.map(i => i.at))\nconst count = group => Math.max(...group.map(i => i.at + i.size)) - first(group)\nconst values = (group, data) => Object.fromEntries(group.map(i => [i.key, decode([data].flat(), i.at - first(group), i.type)]))\nconst request = group => ({ address: `${group[0].area}${first(group).toString('XY'.includes(group[0].area) ? 8 : 10)},${count(group)}` })\nconst refusal = text => /^MC end code 5[678]H$/.test(text) && `Device or address not accepted (${text})`\n\n// ---- Node-RED glue ----\nlet state = context.get('poll')\nif (!state) context.set('poll', state = newPoll(groups))\nconst now = Date.now()\nlet step\nif (msg.topic === 'tick') step = tick(state, now)\nelse if (msg.poll !== state.number || !state.sentAt) return // a late answer\nelse if (!msg.error) step = answer(state, values(state.queue[0], msg.payload), now)\nelse {\n  const text = msg.error.message.replace(/^Error: /, '')\n  const reason = refusal(text)\n  if (reason) step = refuse(state, reason, now)\n  else {\n    lose(state)\n    if (text.startsWith('Not connected')) return [{ connect: true }, null]\n    if (text && text !== context.get('reported')) node.warn(`Mitsubishi FX3U: ${text}`) // once per cause, however long the PLC stays off\n    context.set('reported', text)\n    return\n  }\n}\nif (step.group) return [{ ...request(step.group), poll: state.number }, null]\nif (!step.sample) return\nstate.sentAt = 0\ncontext.set('reported', '')\nreturn [null, { topic: 'sample', line: 'mitsubishi', tags: step.sample.values, refused: step.sample.refused }]",
+    "outputs": 2,
     "timeout": 0,
     "noerr": 0,
-    "initialize": "",
+    "initialize": "context.set('poll', undefined)",
     "finalize": "",
     "libs": [],
-    "x": 590,
+    "x": 330,
+    "y": 80,
+    "wires": [
+      [
+        "f005bbe5a59db52e"
+      ],
+      [
+        "d7cc28252632d79f"
+      ]
+    ]
+  },
+  {
+    "id": "f005bbe5a59db52e",
+    "type": "MC Read",
+    "name": "Read a block",
+    "topic": "",
+    "connection": "6bc0f9c4ecb0acbe",
+    "address": "address",
+    "addressType": "msg",
+    "outputFormat": "1",
+    "errorHandling": "throw",
+    "outputs": 1,
+    "z": "d450816b99f0e355",
+    "x": 540,
     "y": 160,
     "wires": [
       [
-        "d7cc28252632d79f"
+        "b7851a0853b8e652"
       ]
     ]
   },
@@ -968,34 +946,14 @@
     "z": "d450816b99f0e355",
     "name": "Read failed",
     "scope": [
-      "7e20ae3ebfba9230"
+      "f005bbe5a59db52e"
     ],
     "uncaught": false,
     "x": 130,
-    "y": 260,
+    "y": 160,
     "wires": [
       [
-        "79eb75c731c9859c"
-      ]
-    ]
-  },
-  {
-    "id": "79eb75c731c9859c",
-    "type": "function",
-    "z": "d450816b99f0e355",
-    "name": "Reconnect if closed",
-    "func": "if (msg.error.message.includes('Not connected')) return { connect: true }",
-    "outputs": 1,
-    "timeout": 0,
-    "noerr": 0,
-    "initialize": "",
-    "finalize": "",
-    "libs": [],
-    "x": 360,
-    "y": 260,
-    "wires": [
-      [
-        "7e20ae3ebfba9230"
+        "b7851a0853b8e652"
       ]
     ]
   },
@@ -1008,8 +966,8 @@
     "links": [
       "fbaba15f411b99d0"
     ],
-    "x": 820,
-    "y": 160,
+    "x": 560,
+    "y": 80,
     "wires": []
   },
   {
@@ -1051,187 +1009,94 @@
     "showLogs": true
   },
   {
-    "id": "537ea0ff6b82ed0b",
+    "id": "7b8d9c8c142ac6df",
     "type": "inject",
+    "z": "2d4e327334f1c0b6",
     "name": "Every 0.5 s",
     "props": [
       {
-        "p": "payload"
+        "p": "topic",
+        "vt": "str"
       }
     ],
-    "payload": "",
-    "payloadType": "date",
     "repeat": "0.5",
     "crontab": "",
     "once": true,
     "onceDelay": 1,
-    "topic": "",
-    "z": "2d4e327334f1c0b6",
+    "topic": "tick",
     "x": 130,
     "y": 80,
     "wires": [
       [
-        "04e2b76fbcbde52d"
+        "caeb9b99ad4f7f90"
       ]
     ]
   },
   {
-    "id": "04e2b76fbcbde52d",
-    "type": "modbus-getter",
-    "name": "Read 2 x Coil from 0x0500",
-    "showStatusActivities": false,
-    "showErrors": true,
-    "showWarnings": true,
-    "logIOActivities": false,
-    "unitid": "",
-    "dataType": "Coil",
-    "adr": "1280",
-    "quantity": "2",
-    "server": "f07ca10904fa3309",
-    "useIOFile": false,
-    "ioFile": "",
-    "useIOForPayload": false,
-    "emptyMsgOnFail": false,
-    "keepMsgProperties": true,
-    "delayOnStart": false,
-    "enableDeformedMessages": false,
-    "startDelayTime": "",
-    "outputs": 2,
-    "z": "2d4e327334f1c0b6",
-    "x": 360,
-    "y": 80,
-    "wires": [
-      [
-        "2b408fdb2f98bdde"
-      ],
-      []
-    ]
-  },
-  {
-    "id": "2b408fdb2f98bdde",
-    "type": "change",
-    "name": "Keep as msg.r0",
-    "rules": [
-      {
-        "t": "set",
-        "p": "r0",
-        "pt": "msg",
-        "to": "payload",
-        "tot": "msg"
-      }
-    ],
-    "z": "2d4e327334f1c0b6",
-    "x": 590,
-    "y": 80,
-    "wires": [
-      [
-        "a381cf0e6586ed4c"
-      ]
-    ]
-  },
-  {
-    "id": "a381cf0e6586ed4c",
-    "type": "modbus-getter",
-    "name": "Read 2 x Coil from 0x0800",
-    "showStatusActivities": false,
-    "showErrors": true,
-    "showWarnings": true,
-    "logIOActivities": false,
-    "unitid": "",
-    "dataType": "Coil",
-    "adr": "2048",
-    "quantity": "2",
-    "server": "f07ca10904fa3309",
-    "useIOFile": false,
-    "ioFile": "",
-    "useIOForPayload": false,
-    "emptyMsgOnFail": false,
-    "keepMsgProperties": true,
-    "delayOnStart": false,
-    "enableDeformedMessages": false,
-    "startDelayTime": "",
-    "outputs": 2,
-    "z": "2d4e327334f1c0b6",
-    "x": 820,
-    "y": 80,
-    "wires": [
-      [
-        "5c0755c45458f1bf"
-      ],
-      []
-    ]
-  },
-  {
-    "id": "5c0755c45458f1bf",
-    "type": "change",
-    "name": "Keep as msg.r1",
-    "rules": [
-      {
-        "t": "set",
-        "p": "r1",
-        "pt": "msg",
-        "to": "payload",
-        "tot": "msg"
-      }
-    ],
-    "z": "2d4e327334f1c0b6",
-    "x": 130,
-    "y": 160,
-    "wires": [
-      [
-        "650f0836ad7cb9e7"
-      ]
-    ]
-  },
-  {
-    "id": "650f0836ad7cb9e7",
-    "type": "modbus-getter",
-    "name": "Read 4 x Input from 0x0400",
-    "showStatusActivities": false,
-    "showErrors": true,
-    "showWarnings": true,
-    "logIOActivities": false,
-    "unitid": "",
-    "dataType": "Input",
-    "adr": "1024",
-    "quantity": "4",
-    "server": "f07ca10904fa3309",
-    "useIOFile": false,
-    "ioFile": "",
-    "useIOForPayload": false,
-    "emptyMsgOnFail": false,
-    "keepMsgProperties": true,
-    "delayOnStart": false,
-    "enableDeformedMessages": false,
-    "startDelayTime": "",
-    "outputs": 2,
-    "z": "2d4e327334f1c0b6",
-    "x": 360,
-    "y": 160,
-    "wires": [
-      [
-        "f3b2338bc907fd0b"
-      ],
-      []
-    ]
-  },
-  {
-    "id": "f3b2338bc907fd0b",
+    "id": "caeb9b99ad4f7f90",
     "type": "function",
     "z": "2d4e327334f1c0b6",
-    "name": "To common tags",
-    "func": "// [signal, read, position, data type]\nconst plan = [[\"start\",2,0,\"BOOL\"],[\"stopOk\",2,1,\"BOOL\"],[\"estopOk\",2,2,\"BOOL\"],[\"guardOk\",2,3,\"BOOL\"],[\"motor\",0,0,\"BOOL\"],[\"horn\",0,1,\"BOOL\"],[\"armed\",1,0,\"BOOL\"],[\"run\",1,1,\"BOOL\"]]\nconst raw = [msg.r0, msg.r1, msg.payload].map(data => [data].flat()) // MC Read returns one value without an array\nconst decode = (data, i, type) => {\n  if (type === 'BOOL') return data?.[i]\n  const words = ['DINT', 'UDINT', 'DWORD', 'REAL'].includes(type) ? 2 : 1\n  const bytes = Buffer.alloc(4)\n  for (let n = 0; n < words; n++) {\n    if (!Number.isInteger(data?.[i + n])) return undefined\n    bytes.writeUInt16LE(data[i + n] & 0xffff, n * 2)\n  }\n  return { INT: () => bytes.readInt16LE(), DINT: () => bytes.readInt32LE(), REAL: () => bytes.readFloatLE() }[type]?.() ?? bytes.readUInt32LE()\n}\nconst tags = Object.fromEntries(plan.map(([key, read, i, type]) => [key, decode(raw[read], i, type)]))\nreturn { topic: 'sample', line: 'delta', tags }",
-    "outputs": 1,
+    "name": "Poll",
+    "func": "// Reads one PLC, one request at a time. drivers.mjs copies this file into the \"Poll\" function nodes.\n// A PLC refuses a whole request if one address in it is wrong. The request is then split until that\n// address is found, so the other values stay visible. Every call receives the time, for the tests.\nconst WAIT_MS = 2500 // longer than the time limits of the PLC nodes\nconst RECHECK_MS = 5000 // a refused address may exist after the next download to the PLC\n\n/** `groups` are lists of items. Each list is read with one request. An item has at least a `key`. */\nconst newPoll = groups => ({ first: groups, groups, refused: {}, queue: [], values: {}, number: 0, sentAt: 0, checkedAt: 0, checks: 0 })\n\nfunction next (state, now) {\n  if (!state.queue.length) return { sample: { values: state.values, refused: Object.fromEntries(Object.entries(state.refused).map(([key, r]) => [key, r.reason])) } }\n  state.sentAt = now\n  state.number++\n  return { group: state.queue[0] }\n}\n\n/** Every 0.5 s. Returns { group } to read, { sample } when there is nothing to read, or {} while an answer is due. */\nfunction tick (state, now) {\n  if (state.sentAt && now - state.sentAt < WAIT_MS) return {}\n  state.queue = [...state.groups]\n  state.values = {}\n  const refused = Object.values(state.refused)\n  if (refused.length && now - state.checkedAt >= RECHECK_MS) {\n    state.queue.push([refused[state.checks++ % refused.length].item])\n    state.checkedAt = now\n  }\n  return next(state, now)\n}\n\n/** The PLC answered the last request with these values. */\nfunction answer (state, values, now) {\n  const group = state.queue.shift()\n  Object.assign(state.values, values)\n  // An address that works again: read everything together again and find the ones that are still refused.\n  if (group.some(item => state.refused[item.key])) state.groups = state.first\n  for (const item of group) delete state.refused[item.key]\n  return next(state, now)\n}\n\n/** The PLC refused the last request. */\nfunction refuse (state, reason, now) {\n  const group = state.queue.shift()\n  const half = Math.ceil(group.length / 2)\n  const parts = group.length > 1 ? [group.slice(0, half), group.slice(half)] : []\n  if (!parts.length) {\n    if (!Object.keys(state.refused).length) state.checkedAt = now\n    state.refused[group[0].key] = { item: group[0], reason }\n  }\n  state.groups = state.groups.flatMap(g => g === group ? parts : [g])\n  state.queue.unshift(...parts)\n  return next(state, now)\n}\n\n/** No usable answer, for example a lost connection. The round is dropped, so the last values become old. */\nfunction lose (state) { state.sentAt = 0 }\n\n\n// ---- Modbus TCP ----\nconst groups = [\n  [{\"key\":\"motor\",\"type\":\"BOOL\",\"area\":\"Coil\",\"at\":1280,\"size\":1},{\"key\":\"horn\",\"type\":\"BOOL\",\"area\":\"Coil\",\"at\":1281,\"size\":1}],\n  [{\"key\":\"armed\",\"type\":\"BOOL\",\"area\":\"Coil\",\"at\":2048,\"size\":1},{\"key\":\"run\",\"type\":\"BOOL\",\"area\":\"Coil\",\"at\":2049,\"size\":1}],\n  [{\"key\":\"start\",\"type\":\"BOOL\",\"area\":\"Input\",\"at\":1024,\"size\":1},{\"key\":\"stopOk\",\"type\":\"BOOL\",\"area\":\"Input\",\"at\":1025,\"size\":1},{\"key\":\"estopOk\",\"type\":\"BOOL\",\"area\":\"Input\",\"at\":1026,\"size\":1},{\"key\":\"guardOk\",\"type\":\"BOOL\",\"area\":\"Input\",\"at\":1027,\"size\":1}]\n]\nconst decode = (data, i, type) => {\n  if (type === 'BOOL') return data?.[i]\n  const words = ['DINT', 'UDINT', 'DWORD', 'REAL'].includes(type) ? 2 : 1\n  const bytes = Buffer.alloc(4)\n  for (let n = 0; n < words; n++) {\n    if (!Number.isInteger(data?.[i + n])) return undefined\n    bytes.writeUInt16LE(data[i + n] & 0xffff, n * 2)\n  }\n  return { INT: () => bytes.readInt16LE(), DINT: () => bytes.readInt32LE(), REAL: () => bytes.readFloatLE() }[type]?.() ?? bytes.readUInt32LE()\n}\nconst first = group => Math.min(...group.map(i => i.at))\nconst count = group => Math.max(...group.map(i => i.at + i.size)) - first(group)\nconst values = (group, data) => Object.fromEntries(group.map(i => [i.key, decode([data].flat(), i.at - first(group), i.type)]))\nconst FUNCTIONS = { Coil: 1, Input: 2, HoldingRegister: 3 }\nconst request = group => ({ payload: { unitid: 1, fc: FUNCTIONS[group[0].area], address: first(group), quantity: count(group) } })\nconst refusal = text => {\n  const [, code, reason] = /^Modbus exception ([23]): ([^(]*)/.exec(text) || []\n  return code && `${reason.trim()} (Modbus exception ${code})`\n}\n\n// ---- Node-RED glue ----\nlet state = context.get('poll')\nif (!state) context.set('poll', state = newPoll(groups))\nconst now = Date.now()\nlet step\nif (msg.topic === 'tick') step = tick(state, now)\nelse if (msg.poll !== state.number || !state.sentAt) return // a late answer\nelse if (!msg.error) step = answer(state, values(state.queue[0], msg.payload), now)\nelse {\n  const text = msg.error.message.replace(/^Error: /, '')\n  const reason = refusal(text)\n  if (reason) step = refuse(state, reason, now)\n  else {\n    lose(state)\n    if (text && text !== context.get('reported')) node.warn(`Delta DVP-SS2: ${text}`) // once per cause, however long the PLC stays off\n    context.set('reported', text)\n    return\n  }\n}\nif (step.group) return [{ ...request(step.group), poll: state.number }, null]\nif (!step.sample) return\nstate.sentAt = 0\ncontext.set('reported', '')\nreturn [null, { topic: 'sample', line: 'delta', tags: step.sample.values, refused: step.sample.refused }]",
+    "outputs": 2,
     "timeout": 0,
     "noerr": 0,
-    "initialize": "",
+    "initialize": "context.set('poll', undefined)",
     "finalize": "",
     "libs": [],
-    "x": 590,
+    "x": 330,
+    "y": 80,
+    "wires": [
+      [
+        "4ca4a25266717885"
+      ],
+      [
+        "67f327306671fc71"
+      ]
+    ]
+  },
+  {
+    "id": "4ca4a25266717885",
+    "type": "modbus-flex-getter",
+    "name": "Read a block",
+    "showStatusActivities": false,
+    "showErrors": true,
+    "showWarnings": true,
+    "logIOActivities": false,
+    "server": "f07ca10904fa3309",
+    "useIOFile": false,
+    "ioFile": "",
+    "useIOForPayload": false,
+    "emptyMsgOnFail": false,
+    "keepMsgProperties": true,
+    "delayOnStart": false,
+    "enableDeformedMessages": false,
+    "startDelayTime": "",
+    "outputs": 2,
+    "z": "2d4e327334f1c0b6",
+    "x": 540,
     "y": 160,
     "wires": [
       [
-        "67f327306671fc71"
+        "caeb9b99ad4f7f90"
+      ],
+      []
+    ]
+  },
+  {
+    "id": "ca54aaf3c6f0be31",
+    "type": "catch",
+    "z": "2d4e327334f1c0b6",
+    "name": "Read failed",
+    "scope": [
+      "4ca4a25266717885"
+    ],
+    "uncaught": false,
+    "x": 130,
+    "y": 160,
+    "wires": [
+      [
+        "caeb9b99ad4f7f90"
       ]
     ]
   },
@@ -1244,8 +1109,8 @@
     "links": [
       "fbaba15f411b99d0"
     ],
-    "x": 820,
-    "y": 160,
+    "x": 560,
+    "y": 80,
     "wires": []
   },
   {
@@ -1257,7 +1122,7 @@
     "env": []
   },
   {
-    "id": "5f810b8d676500a2",
+    "id": "b6e955966880d7c4",
     "type": "opcua read",
     "name": "Read variables",
     "server": "codesys",
@@ -1303,7 +1168,7 @@
     "y": 80,
     "wires": [
       [
-        "3cf22906ab9c443b"
+        "ada2b752356b2e56"
       ],
       [
         "6ce29a394f2469ef"
@@ -1311,11 +1176,11 @@
     ]
   },
   {
-    "id": "3cf22906ab9c443b",
+    "id": "ada2b752356b2e56",
     "type": "function",
     "z": "9f611b3a63e61325",
-    "name": "To common tags",
-    "func": "const tags = msg.payload\nreturn { topic: 'sample', line: 'codesys', tags }",
+    "name": "Values to HMI",
+    "func": "return { topic: 'sample', line: 'codesys', tags: msg.payload, refused: msg.refused }",
     "outputs": 1,
     "timeout": 0,
     "noerr": 0,
@@ -1359,7 +1224,7 @@
     "links": [
       "fbaba15f411b99d0"
     ],
-    "x": 590,
+    "x": 560,
     "y": 80,
     "wires": []
   },
@@ -1372,7 +1237,7 @@
     "env": []
   },
   {
-    "id": "637822120d184991",
+    "id": "fd333897b47bbbdd",
     "type": "opcua read",
     "name": "Read variables",
     "server": "sysmac",
@@ -1418,7 +1283,7 @@
     "y": 80,
     "wires": [
       [
-        "ed08d635321059c4"
+        "7aa3ec84bdc5bd79"
       ],
       [
         "f3ac5f3d238c08cc"
@@ -1426,11 +1291,11 @@
     ]
   },
   {
-    "id": "ed08d635321059c4",
+    "id": "7aa3ec84bdc5bd79",
     "type": "function",
     "z": "00b4a625b1c7de99",
-    "name": "To common tags",
-    "func": "const tags = msg.payload\nreturn { topic: 'sample', line: 'sysmac', tags }",
+    "name": "Values to HMI",
+    "func": "return { topic: 'sample', line: 'sysmac', tags: msg.payload, refused: msg.refused }",
     "outputs": 1,
     "timeout": 0,
     "noerr": 0,
@@ -1474,7 +1339,7 @@
     "links": [
       "fbaba15f411b99d0"
     ],
-    "x": 590,
+    "x": 560,
     "y": 80,
     "wires": []
   },
@@ -1487,7 +1352,7 @@
     "env": []
   },
   {
-    "id": "b755ab9904a0c1d3",
+    "id": "a7b3c2760f76af6f",
     "type": "opcua read",
     "name": "Read variables",
     "server": "twincat",
@@ -1533,7 +1398,7 @@
     "y": 80,
     "wires": [
       [
-        "441a221d02db2eed"
+        "b783b105cd85a3a7"
       ],
       [
         "120df92b1f2040b7"
@@ -1541,11 +1406,11 @@
     ]
   },
   {
-    "id": "441a221d02db2eed",
+    "id": "b783b105cd85a3a7",
     "type": "function",
     "z": "c6f2c96e27ba0cb2",
-    "name": "To common tags",
-    "func": "const tags = msg.payload\nreturn { topic: 'sample', line: 'twincat', tags }",
+    "name": "Values to HMI",
+    "func": "return { topic: 'sample', line: 'twincat', tags: msg.payload, refused: msg.refused }",
     "outputs": 1,
     "timeout": 0,
     "noerr": 0,
@@ -1589,7 +1454,7 @@
     "links": [
       "fbaba15f411b99d0"
     ],
-    "x": 590,
+    "x": 560,
     "y": 80,
     "wires": []
   },

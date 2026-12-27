@@ -15,6 +15,24 @@ McProtocol.prototype.connectionCleanup = function () {
   this.parallelJobsNow = 0
 }
 
+// It logs several lines for each refused address. The flows report a refusal and its reason themselves.
+const { setDebugLevel } = McProtocol.prototype
+McProtocol.prototype.setDebugLevel = function (level) { setDebugLevel.call(this, /^(debug|trace)$/i.test(level) ? level : 'ERROR') }
+
+// It also drops the answer when the PLC refuses an address, so that looks like a PLC that does not answer.
+const onResponse = McProtocol.prototype.onResponse
+McProtocol.prototype.onResponse = function (data) {
+  if (this.frame !== '1E' || this.isAscii || data.length < 2 || !data[1] || !this.isReading()) return onResponse.call(this, data)
+  const error = `MC end code ${data[1].toString(16).toUpperCase().padStart(2, '0')}H`
+  for (const { itemReference } of this.globalReadBlockList) {
+    for (const item of itemReference) {
+      const reply = item.cb
+      item.cb = (problem, result) => reply(true, Object.assign(result, { error }))
+    }
+  }
+  this.readResponse(undefined, { valid: false, lastError: error })
+}
+
 const env = process.env
 const simulator = (env.HMI_SIMULATOR ??= '1') === '1'
 const flowFile = path.resolve(__dirname, env.HMI_FLOWS || 'flows.json')
