@@ -1,88 +1,19 @@
 // Builds flows.json from plcs.json, src/engine.js and the Vue templates in src/ui.
 //   node build.mjs                                        all PLCs plus the simulator page
 //   node build.mjs --lines siemens,delta --live --out my-flows.json
-import { createHash } from 'node:crypto'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-
-const ROOT = path.dirname(fileURLToPath(import.meta.url))
-const read = file => readFileSync(path.join(ROOT, file), 'utf8')
-const id = name => createHash('sha256').update(name).digest('hex').slice(0, 16)
-const POLL_S = 0.5
-
-function opcua (plc) {
-  return {
-    config: [],
-    polled: true,
-    chain: [{ type: 'opcua read', name: 'Read variables', server: plc.id, interval: POLL_S, items: Object.entries(plc.tags).map(([tag, name]) => ({ tag, nodeId: plc.nodePrefix + name })), outputs: 2 }],
-    problems: { from: 0, output: 1 },
-    map: 'const tags = msg.payload'
-  }
-}
-
-// Each driver returns its config nodes and a chain of read nodes ending in a function
-// that sends { line, tags: { <tag>: boolean } }. There is no write node in any of them.
-const DRIVERS = {
-  siemens (plc, tab) {
-    return {
-      config: [{ id: id('s7'), type: 's7 endpoint', name: plc.name, transport: 'iso-on-tcp', address: `\${${plc.hostEnv}}`, port: `\${${plc.portEnv}}`, rack: '0', slot: '1', localtsaphi: '01', localtsaplo: '00', remotetsaphi: '01', remotetsaplo: '00', connmode: 'rack-slot', adapter: '', busaddr: '2', cycletime: String(POLL_S * 1000), timeout: '2000', verbose: 'default', vartable: Object.entries(plc.tags).map(([name, addr]) => ({ addr, name })) }],
-      polled: true, // this node polls by itself
-      chain: [{ type: 's7 in', name: 'Read I and Q bits', endpoint: id('s7'), mode: 'all', variable: '', diff: false }],
-      map: 'const tags = msg.payload'
-    }
-  },
-  omron (plc) {
-    return {
-      config: [{ id: id('fins'), type: 'FINS Connection', name: plc.name, host: `\${${plc.hostEnv}}`, port: `\${${plc.portEnv}}`, MODE: 'CS', MODEType: 'CS', protocol: '', protocolType: 'udp', ICF: '', DNA: '', DA1: '', DA2: '', SNA: '', SA1: '', SA2: '', autoConnect: true }],
-      chain: [{ type: 'FINS Read Multiple', name: 'Read CIO and W bits', connection: id('fins'), addressType: 'str', address: Object.values(plc.tags).join(','), msgPropertyType: 'msg', msgProperty: 'payload', outputFormatType: 'signed', outputFormat: '' }],
-      map: `const names = ${JSON.stringify(Object.keys(plc.tags))}\nconst tags = Object.fromEntries(names.map((name, i) => [name, msg.payload[i]]))`
-    }
-  },
-  mitsubishi (plc) {
-    const read = (name, address) => ({ type: 'MC Read', name, topic: '', connection: id('mc'), address, addressType: 'str', outputFormat: '1', errorHandling: 'throw', outputs: 1 })
-    return {
-      config: [{ id: id('mc'), type: 'MC Protocol Connection', name: plc.name, host: `\${${plc.hostEnv}}`, port: `\${${plc.portEnv}}`, protocol: 'TCP', frame: '1E', plcType: 'A', ascii: false, PLCStation: '0', PCStation: '255', PLCModuleNo: '', network: '', octalInputOutput: true, timeout: 1000 }],
-      chain: [read('Read X0-X3', 'X0,4'), keep('x'), read('Read Y0-Y1', 'Y0,2'), keep('y'), read('Read M0-M1', 'M0,2')],
-      reconnect: true, // node-red-contrib-mcprotocol 1.2.1 never reconnects by itself after a dropped connection
-      map: 'const [start, stopOk, estopOk, guardOk] = msg.x || []\nconst [motor, horn] = msg.y || []\nconst [armed, run] = msg.payload || []\nconst tags = { start, stopOk, estopOk, guardOk, motor, horn, armed, run }'
-    }
-  },
-  delta (plc) {
-    const read = (name, dataType, adr, quantity) => ({ type: 'modbus-getter', name, showStatusActivities: false, showErrors: true, showWarnings: true, logIOActivities: false, unitid: '', dataType, adr: String(adr), quantity: String(quantity), server: id('modbus'), useIOFile: false, ioFile: '', useIOForPayload: false, emptyMsgOnFail: false, keepMsgProperties: true, delayOnStart: false, enableDeformedMessages: false, startDelayTime: '', outputs: 2 })
-    return {
-      config: [{ id: id('modbus'), type: 'modbus-client', name: plc.name, clienttype: 'tcp', bufferCommands: true, stateLogEnabled: false, queueLogEnabled: false, failureLogEnabled: true, tcpHost: `\${${plc.hostEnv}}`, tcpPort: `\${${plc.portEnv}}`, tcpType: 'DEFAULT', serialPort: '/dev/ttyUSB', serialType: 'RTU-BUFFERD', serialBaudrate: '9600', serialDatabits: '8', serialStopbits: '1', serialParity: 'none', serialConnectionDelay: '100', serialAsciiResponseStartDelimiter: '0x3A', unit_id: '1', commandDelay: '1', clientTimeout: '1000', reconnectOnTimeout: true, reconnectTimeout: '2000', parallelUnitIdsAllowed: true, showErrors: false, showWarnings: true, showLogs: true }],
-      chain: [read('Read X0-X3 (0x0400)', 'Input', 0x400, 4), keep('x'), read('Read Y0-Y1 (0x0500)', 'Coil', 0x500, 2), keep('y'), read('Read M0-M1 (0x0800)', 'Coil', 0x800, 2)],
-      map: 'const [start, stopOk, estopOk, guardOk] = msg.x || []\nconst [motor, horn] = msg.y || []\nconst [armed, run] = msg.payload || []\nconst tags = { start, stopOk, estopOk, guardOk, motor, horn, armed, run }'
-    }
-  },
-  codesys: opcua,
-  sysmac: opcua,
-  twincat: opcua
-}
-
-// Copies rather than moves: modbus-getter ignores a message without a payload.
-const keep = property => ({ type: 'change', name: `Keep as msg.${property}`, rules: [{ t: 'set', p: property, pt: 'msg', to: 'payload', tot: 'msg' }] })
+import { reader } from './drivers.mjs'
+import { allPlcs, flowId as id, newFlow, read, ROOT } from './flow.mjs'
 
 export function build ({ lines, live = false } = {}) {
-  const all = JSON.parse(read('plcs.json')).plcs
+  const all = allPlcs()
   const unknown = (lines || []).filter(name => !all.some(p => p.id === name))
   if (unknown.length || (lines && !lines.length)) throw new Error(`Unknown PLC: ${unknown.join(', ') || '(empty list)'}. Choose from ${all.map(p => p.id).join(', ')}`)
   const plcs = lines ? all.filter(p => lines.includes(p.id)) : all
-  const nodes = []
-  const add = (key, node) => { nodes.push({ id: id(key), ...node }); return id(key) }
-  const tab = (key, label, info) => add(`tab-${key}`, { type: 'tab', label, disabled: false, info, env: [] })
-  const func = (z, name, code, extra = {}) => ({ type: 'function', z, name, func: code, outputs: 1, timeout: 0, noerr: 0, initialize: '', finalize: '', libs: [], ...extra })
-
-  // Dashboard configuration
-  const ui = add('ui', { type: 'ui-base', name: 'Multi-PLC HMI', path: '/dashboard', appIcon: '', includeClientData: true, acceptsClientConfig: ['ui-notification', 'ui-control'], showPathInSidebar: false, headerContent: 'page', navigationStyle: 'default', titleBarStyle: 'default', showReconnectNotification: true, notificationDisplayTime: 5, showDisconnectNotification: true, allowInstall: true, allowDebugView: false })
-  const theme = add('theme', { type: 'ui-theme', name: 'Control room', colors: { surface: '#17191c', primary: '#8ab4d8', bgPage: '#101214', groupBg: '#191c1f', groupOutline: '#2b3036' }, sizes: { density: 'default', pagePadding: '16px', groupGap: '16px', groupBorderRadius: '4px', widgetGap: '12px' } })
-  const breakpoints = [{ name: 'Default', px: '0', cols: '3' }, { name: 'Tablet', px: '576', cols: '6' }, { name: 'Small Desktop', px: '768', cols: '9' }, { name: 'Desktop', px: '1024', cols: '12' }]
-  const page = (key, name, icon, order) => add(`page-${key}`, { type: 'ui-page', name, ui, path: `/${key}`, icon, layout: 'grid', theme, breakpoints, order, className: '', visible: 'true', disabled: 'false' })
-  const group = (key, pageId, name, order, showTitle = false) => add(`group-${key}`, { type: 'ui-group', name, page: pageId, width: '12', height: '1', order, showTitle, className: '', visible: 'true', disabled: 'false', groupType: 'default' })
-  const template = (z, key, groupId, file, x, y, wires = []) => add(`tpl-${key}`, { type: 'ui-template', z, group: groupId, page: '', ui: '', name: file.replace('.vue', ''), order: 1, width: '0', height: '0', head: '', format: read(`src/ui/${file}`), storeOutMessages: true, passthru: false, resendOnRefresh: true, templateScope: 'local', className: '', x, y, wires: [wires] })
-
+  const { nodes, ui, add, tab, func, page, group, template, plcTab } = newFlow()
   const pages = { lines: page('lines', 'Lines', 'factory', 1), alarms: page('alarms', 'Alarms', 'bell-outline', 2), connections: page('connections', 'Connections', 'lan-connect', 3) }
 
   // HMI core
@@ -156,30 +87,9 @@ context.set('state', undefined)`,
   add('api-fn', func(core, 'Current view', "const data = global.get('hmi')\nmsg.statusCode = data ? 200 : 503\nmsg.payload = data || { error: 'starting' }\nreturn msg", { x: 340, y: 280, wires: [[id('api-out')]] }))
   add('api-out', { type: 'http response', z: core, name: '', statusCode: '', headers: { 'cache-control': 'no-store' }, x: 550, y: 280, wires: [] })
 
-  // One tab per PLC
   for (const plc of plcs) {
-    const z = tab(plc.id, plc.name, `${plc.cpu}, ${plc.protocol}, read only.\n\n${plc.setup}\n\nLadder: https://github.com/Wayan123/multi-plc-agent/tree/main/${plc.example}`)
-    const driver = DRIVERS[plc.id](plc)
-    nodes.push(...driver.config)
-    const chain = [
-      ...(driver.polled ? [] : [{ type: 'inject', name: `Every ${POLL_S} s`, props: [{ p: 'payload' }], payload: '', payloadType: 'date', repeat: String(POLL_S), crontab: '', once: true, onceDelay: 1, topic: '' }]),
-      ...driver.chain,
-      func(z, 'To common tags', `${driver.map}\nreturn { topic: 'sample', line: '${plc.id}', tags }`)
-    ]
-    chain.forEach(({ useOutput = 0, ...node }, i) => {
-      const next = i + 1 < chain.length ? id(`${plc.id}-${i + 1}`) : id(`out-${plc.id}`)
-      const outputs = node.outputs || 1
-      add(`${plc.id}-${i}`, { ...node, z, x: 130 + (i % 4) * 230, y: 80 + Math.floor(i / 4) * 80, wires: Array.from({ length: outputs }, (_, n) => n === useOutput ? [next] : []) })
-    })
-    if (driver.problems) {
-      nodes.find(n => n.id === id(`${plc.id}-${driver.problems.from}`)).wires[driver.problems.output] = [id(`${plc.id}-problem`)]
-      add(`${plc.id}-problem`, func(z, 'Problem to HMI', `return { topic: 'problem', line: '${plc.id}', problem: msg.payload }`, { x: 360, y: 160, wires: [[id(`out-${plc.id}`)]] }))
-    }
-    if (driver.reconnect) {
-      add(`${plc.id}-catch`, { type: 'catch', z, name: 'Read failed', scope: [id(`${plc.id}-1`)], uncaught: false, x: 130, y: 260, wires: [[id(`${plc.id}-connect`)]] })
-      add(`${plc.id}-connect`, func(z, 'Reconnect if closed', "if (msg.error.message.includes('Not connected')) return { connect: true }", { x: 360, y: 260, wires: [[id(`${plc.id}-1`)]] }))
-    }
-    add(`out-${plc.id}`, { type: 'link out', z, name: `${plc.id} sample`, mode: 'link', links: [id('in-samples')], x: 130 + (chain.length % 4) * 230, y: 80 + Math.floor(chain.length / 4) * 80, wires: [] })
+    const signals = Object.entries(plc.tags).map(([key, address]) => ({ key, address, type: 'BOOL' }))
+    plcTab(plc, reader(plc, signals), `${plc.cpu}, ${plc.protocol}, read only.\n\n${plc.setup}\n\nLadder: https://github.com/Wayan123/multi-plc-agent/tree/main/${plc.example}`)
   }
 
   if (!live) {
