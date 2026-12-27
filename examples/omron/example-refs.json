@@ -25,7 +25,7 @@
     {
       "example_id": "03-cp1h-xa-analog",
       "manifest": "03-cp1h-xa-analog/manifest.json",
-      "manifest_sha256": "afd2bc2682fc6746c6c715af9b206eb35932ece3cfa2a1baa75201fa1ebbecc2",
+      "manifest_sha256": "a87b2391ec1ca41b4ab36ddf57949d228d7a1275466fb0a971ddd88fe954d7e5",
       "source_refs": [
         "omron-w450",
         "omron-w451",
@@ -35,7 +35,7 @@
     {
       "example_id": "04-analog-scaling",
       "manifest": "04-analog-scaling/manifest.json",
-      "manifest_sha256": "483d2a1844dcb7803b35a3bfa85ab91a2290154ec5b4a102840acd035a6f9d20",
+      "manifest_sha256": "8573c38ebaaebf2dfbc8d00e41562ed164cab2f062aaab435b91f258e8d48197",
       "source_refs": [
         "omron-w450",
         "omron-w451",
@@ -45,7 +45,7 @@
     {
       "example_id": "05-cp1h-xy-md02",
       "manifest": "05-cp1h-xy-md02/manifest.json",
-      "manifest_sha256": "45c203ebbd96c51118efa0922ff55f97dc5830ea501e4ee5e233c823994374d7",
+      "manifest_sha256": "757a0e88afbe6cd99847a7fd6e45eaff7fd21091983d644824a26fcaa18be881",
       "source_refs": [
         "omron-w450",
         "omron-w451",
@@ -56,7 +56,7 @@
     {
       "example_id": "06-cp2e-n30dt-d-xy-md02",
       "manifest": "06-cp2e-n30dt-d-xy-md02/manifest.json",
-      "manifest_sha256": "81944fbcb6d8ebf4dc0bc3b5b1c9bfe5d649b0e57ebc0feab1cbbae03978fc00",
+      "manifest_sha256": "0feec6df61c9ab28a9f012dc8c6c686cbf5aa2764d0b0c49cc373c7af8ed932d",
       "source_refs": [
         "omron-w613",
         "omron-w614",
