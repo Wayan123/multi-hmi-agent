@@ -140,6 +140,8 @@ Halaman Lines hanya cocok untuk ladder start dan stop dari contoh. Untuk program
 4. Isi `HMI_FLOWS=live-flows-hall1.json` dan alamat PLC di `.env`, jalankan `npm start`, lalu buka <http://127.0.0.1:1880/dashboard/signals>. `GET /api/signals` memberikan data yang sama dalam JSON.
 5. Cocokkan nilainya dengan monitor online di perangkat lunak PLC Anda. Alamat yang salah bisa terlihat seperti nilai yang benar.
 
+Halaman menyimpan kode dari versi yang membuatnya. Setelah memperbarui repositori ini atau mengubah daftarnya, ulangi langkah 3 dengan nama berkas baru, lalu ganti `HMI_FLOWS`.
+
 Agen AI bisa mengerjakan langkah 2 dan 3 dengan tool MCP `nodered_build_flows` dari [repositori ini](../../../README.id.md).
 
 | PLC di perintah | Alamat |

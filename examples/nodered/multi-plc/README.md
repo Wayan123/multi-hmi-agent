@@ -140,6 +140,8 @@ The Lines page expects the start and stop ladder of the examples. For any other 
 4. Set `HMI_FLOWS=live-flows-hall1.json` and the addresses of the PLCs in `.env`, run `npm start` and open <http://127.0.0.1:1880/dashboard/signals>. `GET /api/signals` returns the same data as JSON.
 5. Compare the values with the online monitor of your PLC software. A wrong address can look like a valid value.
 
+A page keeps the code of the version that built it. After you update this repository or change the list, repeat step 3 with a new file name and change `HMI_FLOWS`.
+
 An AI agent can do steps 2 and 3 with the MCP tool `nodered_build_flows` of [this repository](../../../README.md).
 
 | PLC in the command | Addresses |

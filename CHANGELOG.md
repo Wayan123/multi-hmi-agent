@@ -4,9 +4,27 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-27
+
+The Node-RED signal page can show values in real units and hide values that are not valid. Both were checked with simulators only, not with PLC hardware.
+
+### Before you update
+- **Build your signal pages again.** A page keeps the code of the version that built it. An old page still runs, but it has none of the changes below. Run `node signals.mjs` with a new file name and change `HMI_FLOWS` in `.env`.
+- **Do not use the newer analog lists of multi-plc-agent with a page built by 0.1.0.** Their `unit` is the unit after scaling, and 0.1.0 ignores the scale. It shows 5 V as 3000 V.
+- **Check your own lists for these column names:** `factor`, `offset`, `raw_min`, `raw_max`, `value_min`, `value_max` and `valid_signal`. Version 0.1.0 ignored them. Now they change the page, and an incomplete or doubtful entry stops the build with a message that names the signal.
+
+A list without these columns works as before. The Lines page, the screen inspection, and the Weintek and Haiwell tools did not change.
+
 ### Added
-- Hide a value on the Node-RED signal page while the PLC says it is not valid. Name the validity bit in the column `valid_signal`. A bit that is off for only one update keeps the last valid value, so a ladder that clears it during every sensor request does not make the page flicker. See [Hide values that are not valid](examples/nodered/multi-plc/README.md#hide-values-that-are-not-valid).
-- Show signals in real units on the Node-RED signal page, with a factor and offset or a raw and value range in the signal list. The raw value stays visible, and a raw value outside its range is marked. See [Show values in real units](examples/nodered/multi-plc/README.md#show-values-in-real-units).
+- [Real units](examples/nodered/multi-plc/README.md#show-values-in-real-units): scale a value with a factor and offset, or with a raw and value range. The raw value stays visible, and a raw value outside its range is marked. In `GET /api/signals`, `value` is then the scaled value and `raw` is the PLC value.
+- [Values that are not valid](examples/nodered/multi-plc/README.md#hide-values-that-are-not-valid): name the validity bit of a value in the column `valid_signal`. The page shows the value only while the bit is on. A broken 4–20 mA channel then shows **Not valid** instead of 4 mA.
+- A validity bit that is off for only one update keeps the last valid value, because some ladders turn it off during every request to a healthy sensor. A real failure shows one update (0.5 s) later.
+
+### Known issues
+- A raw value outside its range is only marked. It does not raise an alarm.
+- An error bit, where on means a fault, cannot be used as `valid_signal`.
+- If a validity bit stays off for longer than 0.5 s during each sensor request, the page still switches between the value and **Not valid**. The request time of a real sensor was not measured.
+- The known issues of 0.1.0 still apply.
 
 ## [0.1.0] - 2026-12-27
 
@@ -48,5 +66,6 @@ First release. It has a read-only web HMI for seven PLCs, an MCP server that ins
 - The Haiwell editor runs as Administrator and shows no usable controls to automation, so the agent cannot build a project in it. The [conveyor example](docs/operations/haiwell-path-a-import.md) waits for a seed export from the editor.
 - `npm audit` reports issues inside Node-RED 5.0.12, the latest version. [Which parts are affected](examples/nodered/multi-plc/README.md#limits).
 
-[Unreleased]: https://github.com/Wayan123/multi-hmi-agent/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Wayan123/multi-hmi-agent/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Wayan123/multi-hmi-agent/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Wayan123/multi-hmi-agent/releases/tag/v0.1.0
