@@ -36,7 +36,8 @@ export async function startSimulators ({ controlPort = 18080, offset = 0, dataDi
     const entries = Object.entries(change)
     if (!entries.length || !entries.every(([k, v]) => typeof v === 'boolean' && (k === 'online' || (INPUTS.includes(k) && k in line.plc.tags)))) return false
     for (const [key, value] of entries) {
-      if (key === 'online') { line.plc.online = value; if (!value) line.server.drop() } else line.plc.bits[key] = value
+      if (key === 'online') line.plc.online = value
+      else line.plc.bits[key] = value
     }
     return true
   }

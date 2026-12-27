@@ -7,6 +7,14 @@ const { plcs } = require('./plcs.json')
 // node-red-contrib-mcprotocol 1.2.1 calls util.log, which Node.js 24 removed.
 util.log ??= (...args) => console.log(...args)
 
+// It also keeps counting a request that was lost with its connection, then never sends another one.
+const McProtocol = require('node-red-contrib-mcprotocol/mcprotocol/mcprotocol.js')
+const cleanup = McProtocol.prototype.connectionCleanup
+McProtocol.prototype.connectionCleanup = function () {
+  cleanup.call(this)
+  this.parallelJobsNow = 0
+}
+
 const env = process.env
 const simulator = (env.HMI_SIMULATOR ??= '1') === '1'
 const flowFile = path.resolve(__dirname, env.HMI_FLOWS || 'flows.json')

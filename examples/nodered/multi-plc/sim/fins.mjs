@@ -22,6 +22,6 @@ export function serveFins (plc, port) {
   })
   return new Promise((resolve, reject) => {
     socket.once('error', reject)
-    socket.bind(port, '127.0.0.1', () => resolve({ drop () {}, close: () => socket.close() }))
+    socket.bind(port, '127.0.0.1', () => resolve({ close: () => socket.close() }))
   })
 }

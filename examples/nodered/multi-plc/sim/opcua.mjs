@@ -37,5 +37,5 @@ export async function serveOpcua (plc, port, config, dataDir, login) {
     })
   }
   await server.start()
-  return { server, drop () {}, close: () => server.shutdown(0) }
+  return { server, close: () => server.shutdown(0) }
 }
