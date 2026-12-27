@@ -2,7 +2,7 @@
 
 [Bahasa Indonesia](README.id.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
-Inspect HMI screens through the Model Context Protocol (MCP), generate a Haiwell offline export candidate or build a Weintek trainer on Windows. The default server cannot control an editor. None of the servers connects to a physical PLC or HMI.
+Show PLC values on a read-only web page, inspect HMI screens through the Model Context Protocol (MCP), generate a Haiwell offline export candidate or build a Weintek trainer on Windows. The default MCP server cannot control an editor. None of the MCP servers connects to a physical PLC or HMI.
 
 | Editor | What works offline | Limits |
 | --- | --- | --- |
@@ -10,9 +10,16 @@ Inspect HMI screens through the Model Context Protocol (MCP), generate a Haiwell
 | Haiwell SCADA | [Import eight greenhouse displays or six CP2E lamps](examples/haiwell/README.md), inspect layouts and [generate CP2E exports](#haiwell-cp2e) | Manual import reported by the operator. No automatic import, verified simulation or live data. |
 | Omron NB-Designer | Inspect `.nbp` / `.whe` screens and check layouts | [Source kit](docs/operations/omron-nb-offline.md), not a compiled NB project |
 
-Kinco, Delta DOPSoft and Mitsubishi GT Designer3 formats are not supported. This is pre-release software. A working simulation is not proof of safe machine behavior.
+Kinco, Delta DOPSoft and Mitsubishi GT Designer3 formats are not supported. This is an early release (0.x), so tools and options can still change. A working simulation is not proof of safe machine behavior.
 
 **Node-RED:** [One web HMI for seven PLCs](examples/nodered/multi-plc/README.md) (Siemens, two Omron families, Mitsubishi, Delta, CODESYS and Beckhoff). It reads only. You can also [show your own signals](examples/nodered/multi-plc/README.md#show-your-own-signals) from a CSV list, by command or with the MCP tool `nodered_build_flows`. It was checked against a CODESYS Control Win runtime, a TwinCAT usermode runtime and the included simulators, not against PLC hardware.
+
+To try it without a PLC, install Node.js 22.9 or later and run this in `examples/nodered/multi-plc`. Then open <http://127.0.0.1:1880/dashboard/lines>.
+
+```sh
+npm ci --ignore-scripts
+npm run demo
+```
 
 [![Node-RED dashboard with seven simulated PLC lines](examples/nodered/multi-plc/lines.png)](examples/nodered/multi-plc/README.md)
 
@@ -28,7 +35,7 @@ From this checkout with Python 3.10+, start **one** stdio server per MCP client 
 | Build a Node-RED page from a signal list | `python -m hmi_agent --nodered-output <existing folder>` | `nodered_build_flows` with `{"lists": {"delta": "signals.csv"}}` |
 | Preview a Weintek trainer | `python -m hmi_agent.weintek_writer --process` | `weintek_preview_process` with `{}` |
 
-The servers use MCP `2025-06-18` over stdio. They wait for JSON-RPC input, not a browser connection. For an installed CLI, `python -m pip install .` exposes `multi-hmi-agent`, `haiwell-export` and `weintek-writer`. Optional extras: `.[render]` for PNG output and Haiwell export (Python 3.11+ and Pillow 13+) or `.[weintek]` for Windows automation. Vendor software is not included.
+The servers use MCP `2025-06-18` over stdio. They wait for JSON-RPC input, not a browser connection. For an installed CLI, `python -m pip install .` exposes `multi-hmi-agent`, `haiwell-export` and `weintek-writer`. On Ubuntu 22.04, install in a virtual environment: the system `pip` 22.0.2 otherwise installs an empty package named `UNKNOWN`. Optional extras: `.[render]` for PNG output and Haiwell export (Python 3.11+ and Pillow 13+) or `.[weintek]` for Windows automation. Vendor software is not included.
 
 The reader also provides `hmi_read_project`, `hmi_check_layout` and three Weintek tools for the six-lamp reference plan, lamp observations and trace checks. These tools do not read proprietary Weintek binaries. Without `--nodered-output`, `nodered_build_flows` only checks the lists. It needs Node.js 22.9 or later and this checkout.
 
