@@ -7,6 +7,14 @@ const { plcs } = require('./plcs.json')
 // node-red-contrib-mcprotocol 1.2.1 calls util.log, which Node.js 24 removed.
 util.log ??= (...args) => console.log(...args)
 
+// It also keeps counting a request that was lost with its connection, then never sends another one.
+const McProtocol = require('node-red-contrib-mcprotocol/mcprotocol/mcprotocol.js')
+const cleanup = McProtocol.prototype.connectionCleanup
+McProtocol.prototype.connectionCleanup = function () {
+  cleanup.call(this)
+  this.parallelJobsNow = 0
+}
+
 const env = process.env
 const simulator = (env.HMI_SIMULATOR ??= '1') === '1'
 const flowFile = path.resolve(__dirname, env.HMI_FLOWS || 'flows.json')
@@ -17,6 +25,19 @@ const bind = env.HMI_BIND || '127.0.0.1'
 if (!simulator && flows.includes('Simulator (127.0.0.1)')) {
   throw new Error('These flows include the simulator page. Build live flows first: node build.mjs --lines <your PLCs> --live --out live-flows.json, then set HMI_FLOWS=live-flows.json')
 }
+// Keep the password out of the environment: function nodes can read that.
+const login = { user: env.CODESYS_USER || '', password: env.CODESYS_PASSWORD || '', thumbprint: env.CODESYS_THUMBPRINT || '' }
+delete env.CODESYS_PASSWORD
+const opcuaServers = {}
+function opcuaServer (env, plc) {
+  const endpoint = `opc.tcp://${env[plc.hostEnv]}:${env[plc.portEnv]}`
+  if (simulator) return { endpoint } // the simulator has no users; never send it a real login
+  if (!login.user !== !login.password) throw new Error('Set both CODESYS_USER and CODESYS_PASSWORD, or neither')
+  if (login.thumbprint && ![40, 64].includes(login.thumbprint.replace(/[^0-9a-f]/gi, '').length)) {
+    throw new Error('CODESYS_THUMBPRINT must be the SHA-1 (40 digits) or SHA-256 (64 digits) thumbprint of the PLC certificate')
+  }
+  return { endpoint, ...login }
+}
 for (const plc of plcs) {
   if (!flows.includes(plc.example)) continue
   if (simulator) {
@@ -26,7 +47,7 @@ for (const plc of plcs) {
     throw new Error(`Set ${plc.hostEnv} to the address of the ${plc.name}, or build the flows without it`)
   }
   env[plc.portEnv] ||= String(plc.defaultPort)
-  if (plc.id === 'codesys') env.CODESYS_ENDPOINT = `opc.tcp://${env[plc.hostEnv]}:${env[plc.portEnv]}`
+  if (plc.id === 'codesys') opcuaServers.codesys = opcuaServer(env, plc)
 }
 
 const secured = env.HMI_USER && env.HMI_PASSWORD_HASH
@@ -37,6 +58,8 @@ if (!loopback.includes(bind) && !secured) {
 module.exports = {
   flowFile,
   userDir: path.resolve(__dirname, env.HMI_DATA || '.data'),
+  nodesDir: path.join(__dirname, 'nodes'),
+  opcuaServers,
   uiHost: bind,
   uiPort: Number(env.HMI_PORT || 1880),
   httpAdminRoot: '/editor',

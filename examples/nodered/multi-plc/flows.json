@@ -204,7 +204,7 @@
     "type": "function",
     "z": "5617c1a6d0f33fa9",
     "name": "Engine",
-    "func": "// Line status and alarm engine. build.mjs copies this file into the \"Engine\" function node.\n// Pure functions: every call receives the time, so the tests control the clock.\nconst STALE_MS = 3000 // no complete sample for this long: the line is offline\nconst REFUSED_MS = 60 * 1000 // a refused client retries about every 15 s\nconst START_LIMIT_MS = 4500 // the horn phase takes 3 s; allow polling delay on top\nconst SHELVE_MS = 10 * 60 * 1000\nconst WINDOW_MS = 10 * 60 * 1000 // state history shown per line\nconst EVENT_LIMIT = 300\nconst PERMISSIVES = ['estopOk', 'guardOk', 'stopOk']\nconst ALARMS = {\n  estop: { prio: 1, text: 'E-stop status open', help: 'Check the emergency stop and reset it at the machine.' },\n  conflict: { prio: 1, text: 'Motor and horn on together', help: 'The ladder never allows this. Check the address map and the PLC program.' },\n  comm: { prio: 2, text: 'No valid data from the PLC', help: 'Check power, network and PLC address. Shown values are not live.' },\n  guard: { prio: 2 }, // text and help use the line's own name for this input\n  slowStart: { prio: 3, text: 'Start delay too long', help: 'The horn is still on after 4.5 s. Check the start timer in the PLC.' }\n}\n\nfunction newState (now) {\n  return { since: now, lines: {}, alarms: {}, events: [] }\n}\n\nfunction lineState (state, id) {\n  return state.lines[id] ||= { tags: null, at: 0, downSince: {}, hornSince: 0, starts: 0, trips: 0, runMs: 0, lastStop: null, history: [], gaps: [] }\n}\n\nfunction log (state, now, line, text, prio) {\n  state.events.unshift({ at: now, line, text, prio: prio || 0 })\n  state.events.length = Math.min(state.events.length, EVENT_LIMIT)\n}\n\nconst labelOf = (config, tag) => (config.labels && config.labels[tag]) || { estopOk: 'E-stop', guardOk: 'Guard', stopOk: 'Stop' }[tag]\n\n/** Store one poll result. An incomplete or non-boolean sample is refused, so it ages into \"offline\" instead of looking valid. */\nfunction sample (state, config, tags, now) {\n  const wanted = Object.keys(config.tags)\n  if (!tags || !wanted.every(k => typeof tags[k] === 'boolean')) return false\n  const line = lineState(state, config.id)\n  const before = line.tags\n  const live = before && now - line.at <= STALE_MS\n  if (line.at) { line.gaps.push(now - line.at); if (line.gaps.length > 20) line.gaps.shift() }\n\n  for (const tag of PERMISSIVES) {\n    if (!(tag in config.tags)) continue\n    if (tags[tag]) { if (!before || before[tag]) delete line.downSince[tag] } else line.downSince[tag] ||= now\n  }\n  const active = tags.motor || tags.horn\n  const wasActive = before && (before.motor || before.horn)\n  if (live && active && !wasActive) { line.starts++; log(state, now, config.id, 'Start accepted') }\n  if (live && wasActive && !active) {\n    // Inputs and outputs may come from different PLC scans, so an input that opened one poll earlier still counts.\n    const causes = Object.entries(line.downSince).sort((a, b) => a[1] - b[1])\n    const first = causes.filter(c => c[1] === causes[0][1]).map(c => labelOf(config, c[0]))\n    line.lastStop = { at: now, first, together: first.length > 1 }\n    if (causes.some(c => c[0] !== 'stopOk')) line.trips++\n    log(state, now, config.id, first.length ? `Stopped by ${first.join(' and ')}` : 'Stopped; cause not seen between polls')\n  }\n  if (live && before.motor && tags.motor) line.runMs += now - line.at\n  line.hornSince = tags.horn ? ((live && line.hornSince) || now) : 0\n  for (const tag of PERMISSIVES) if (tags[tag]) delete line.downSince[tag]\n  line.tags = { ...tags }\n  line.at = now\n  line.refusedAt = 0\n  return true\n}\n\n/** The PLC answered but refused the login. Shown instead of the network advice until data arrives. */\nfunction refuse (state, config, now) {\n  lineState(state, config.id).refusedAt = now\n}\n\n/** What the line is doing, why, and what the operator can do next. */\nfunction status (state, config, now) {\n  const line = lineState(state, config.id)\n  if (!line.at && now - state.since <= STALE_MS) return { code: 'waiting', label: 'Connecting', reason: 'Waiting for the first reading' }\n  if ((!line.at || now - line.at > STALE_MS) && line.refusedAt && now - line.refusedAt < REFUSED_MS) {\n    return { code: 'offline', label: 'No data', reason: 'The PLC refused the login', action: 'The network works. Allow this HMI to read in the user management of the PLC.' }\n  }\n  if (!line.at || now - line.at > STALE_MS) return { code: 'offline', label: 'No data', reason: ALARMS.comm.text, action: ALARMS.comm.help }\n  const t = line.tags\n  if (t.motor && t.horn) return { code: 'fault', label: 'Fault', reason: ALARMS.conflict.text, action: ALARMS.conflict.help }\n  if (t.motor) return { code: 'running', label: 'Running', reason: 'Motor command on' }\n  if (t.horn) return { code: 'starting', label: 'Starting', reason: 'Horn on, motor starts next', remaining: Math.max(0, 3000 - (now - line.hornSince)) }\n  const open = PERMISSIVES.filter(k => t[k] === false).map(k => labelOf(config, k))\n  if (open.length) return { code: 'blocked', label: 'Blocked', reason: `${open.join(', ')} open`, action: `Restore ${open.join(', ')}, then release and press Start.` }\n  if (t.start && t.armed === false) return { code: 'release', label: 'Release Start', reason: 'Start is held', action: 'Release Start once, then press it again.' }\n  return { code: 'ready', label: 'Ready', reason: 'All permissives healthy', action: 'Press Start at the machine.' }\n}\n\n/** true = present, false = absent, undefined = cannot be known right now. */\nfunction conditions (state, config, now, st) {\n  const line = lineState(state, config.id)\n  if (st.code === 'waiting') return {}\n  if (st.code === 'offline') return { comm: true }\n  const t = line.tags\n  return {\n    comm: false,\n    estop: t.estopOk === false,\n    guard: t.guardOk === false,\n    conflict: t.motor && t.horn,\n    slowStart: t.horn && !t.motor && now - line.hornSince > START_LIMIT_MS\n  }\n}\n\nfunction tick (state, configs, now) {\n  const raised = []\n  for (const config of configs) {\n    const line = lineState(state, config.id)\n    const st = status(state, config, now)\n    const last = line.history[line.history.length - 1]\n    // Nothing is known after the last good sample, so the gap starts there.\n    if (!last || last.code !== st.code) line.history.push({ code: st.code, from: st.code === 'offline' ? Math.max(line.at, last ? last.from : state.since) : now })\n    while (line.history.length > 1 && line.history[1].from < now - WINDOW_MS) line.history.shift()\n\n    const present = conditions(state, config, now, st)\n    for (const code of Object.keys(ALARMS)) {\n      const key = `${config.id}:${code}`\n      const alarm = state.alarms[key]\n      const guard = labelOf(config, 'guardOk')\n      const { prio, text = `${guard} open`, help = `Restore ${guard}, then release and press Start.` } = ALARMS[code]\n      if (present[code] && (!alarm || alarm.cleared)) {\n        state.alarms[key] = { key, line: config.id, prio, text, help, raised: now, cleared: 0, acked: 0, by: '', shelvedUntil: (alarm && alarm.shelvedUntil) || 0 }\n        log(state, now, config.id, text, prio)\n        if (!state.alarms[key].shelvedUntil) raised.push(state.alarms[key])\n      } else if (present[code] === false && alarm && !alarm.cleared) {\n        alarm.cleared = now\n        log(state, now, config.id, `Cleared: ${alarm.text}`)\n      }\n    }\n  }\n  for (const [key, alarm] of Object.entries(state.alarms)) {\n    if (alarm.shelvedUntil && alarm.shelvedUntil <= now) { alarm.shelvedUntil = 0; log(state, now, alarm.line, `Shelving ended: ${alarm.text}`) }\n    if (alarm.cleared && alarm.acked && !alarm.shelvedUntil) delete state.alarms[key]\n  }\n  return raised\n}\n\n/** Alarm commands from the dashboard. They change this list only; nothing is sent to a PLC. */\nfunction command (state, cmd, now, by) {\n  const action = cmd && cmd.action\n  const targets = action === 'ackAll'\n    ? Object.values(state.alarms).filter(a => !a.acked && !a.shelvedUntil)\n    : [cmd && Object.hasOwn(state.alarms, String(cmd.key)) && state.alarms[cmd.key]].filter(Boolean)\n  for (const alarm of targets) {\n    if ((action === 'ack' || action === 'ackAll') && !alarm.acked) {\n      alarm.acked = now\n      alarm.by = by\n      log(state, now, alarm.line, `Acknowledged by ${by}: ${alarm.text}`)\n    } else if (action === 'shelve' && alarm.prio > 1 && !alarm.shelvedUntil) {\n      alarm.shelvedUntil = now + SHELVE_MS\n      log(state, now, alarm.line, `Shelved for 10 min by ${by}: ${alarm.text}`)\n    } else if (action === 'unshelve' && alarm.shelvedUntil) {\n      alarm.shelvedUntil = 0\n      log(state, now, alarm.line, `Unshelved by ${by}: ${alarm.text}`)\n    }\n  }\n}\n\nfunction view (state, configs, now) {\n  const lines = configs.map(config => {\n    const line = lineState(state, config.id)\n    const st = status(state, config, now)\n    const live = !['waiting', 'offline'].includes(st.code)\n    return {\n      id: config.id, name: config.name, cpu: config.cpu, protocol: config.protocol, endpoint: config.endpoint, simulated: config.simulated,\n      status: st, live, tags: line.tags, addresses: config.tags, labels: config.labels || {}, age: line.at ? now - line.at : null,\n      interval: line.gaps.length ? Math.round(line.gaps.reduce((a, b) => a + b, 0) / line.gaps.length) : null,\n      gap: line.gaps.length ? line.gaps[line.gaps.length - 1] : null,\n      starts: line.starts, trips: line.trips, runMs: line.runMs, lastStop: line.lastStop, history: line.history\n    }\n  })\n  const alarms = Object.values(state.alarms).map(a => ({ ...a, name: configs.find(c => c.id === a.line)?.name || a.line }))\n    .sort((a, b) => !!a.acked - !!b.acked || !!a.cleared - !!b.cleared || a.prio - b.prio || b.raised - a.raised)\n  return { now, since: state.since, windowMs: WINDOW_MS, lines, alarms, events: state.events.slice(0, 100).map(e => ({ ...e, name: configs.find(c => c.id === e.line)?.name || e.line })) }\n}\n\n/** Saved between restarts: alarms, events and counters. Live values are not, so old readings never look current. */\nfunction snapshot (state) {\n  const lines = Object.fromEntries(Object.entries(state.lines).map(([id, { starts, trips, runMs, lastStop }]) => [id, { starts, trips, runMs, lastStop }]))\n  return { alarms: state.alarms, events: state.events, lines }\n}\n\nfunction restore (saved, configs, now) {\n  const state = newState(now)\n  if (!saved || typeof saved !== 'object') return state\n  const known = id => configs.some(c => c.id === id)\n  state.events = Array.isArray(saved.events) ? saved.events : []\n  for (const [key, alarm] of Object.entries(saved.alarms || {})) if (known(alarm.line)) state.alarms[key] = { ...alarm }\n  for (const [id, counters] of Object.entries(saved.lines || {})) if (known(id)) Object.assign(lineState(state, id), counters)\n  return state\n}\n\n\n// ---- Node-RED glue ----\nconst configs = context.get('configs')\nconst now = Date.now()\nlet state = context.get('state')\nif (!state) {\n  state = restore(context.get('saved', 'disk'), configs, now)\n  context.set('state', state)\n}\nif (msg.topic === 'sample') {\n  const config = configs.find(c => c.id === msg.line)\n  if (config) sample(state, config, msg.tags, now)\n  return\n}\nif (msg.topic === 'refused') {\n  const config = configs.find(c => c.id === msg.line)\n  if (config) refuse(state, config, now)\n  return\n}\nif (msg.topic === 'command') {\n  const client = msg._client || {}\n  const by = client.user?.name || client.user?.username || (client.socketIp ? `station ${client.socketIp.replace('::ffff:', '')}` : 'operator')\n  command(state, msg.payload, now, by)\n}\nconst raised = tick(state, configs, now)\nconst events = state.events[0]?.at || 0\nif (events !== context.get('savedAt') || msg.topic === 'command' || now - (context.get('savedTime') || 0) > 60000) {\n  context.set('saved', snapshot(state), 'disk')\n  context.set('savedAt', events)\n  context.set('savedTime', now)\n}\nconst data = view(state, configs, now)\nglobal.set('hmi', data)\nconst urgent = raised.filter(a => a.prio < 3)\nconst notice = urgent.length ? { payload: urgent.map(a => `${configs.find(c => c.id === a.line).name}: ${a.text}`).join('\\n'), ui_update: { color: urgent.some(a => a.prio === 1) ? '#c62828' : '#8a5a00' } } : null\nconst slow = msg.topic === 'tick' && now - (context.get('slowAt') || 0) >= 2000\nif (slow) context.set('slowAt', now)\nconst rows = slow ? { payload: data.lines.map(l => ({ plc: l.name, protocol: l.protocol, endpoint: l.endpoint, source: l.simulated ? 'Simulator' : 'PLC', state: l.live ? 'Good' : l.status.label, interval: l.interval === null ? '-' : `${l.interval} ms`, age: l.age === null ? '-' : `${(l.age / 1000).toFixed(1)} s` })) } : null\nconst points = slow ? data.lines.filter(l => l.live && l.gap !== null).map(l => ({ topic: l.name, payload: l.gap })) : null\nreturn [{ payload: data }, notice, rows, points]",
+    "func": "// Line status and alarm engine. build.mjs copies this file into the \"Engine\" function node.\n// Pure functions: every call receives the time, so the tests control the clock.\nconst STALE_MS = 3000 // no complete sample for this long: the line is offline\nconst PROBLEM_MS = 60 * 1000 // the PLC node repeats a problem on every retry\nconst START_LIMIT_MS = 4500 // the horn phase takes 3 s; allow polling delay on top\nconst SHELVE_MS = 10 * 60 * 1000\nconst WINDOW_MS = 10 * 60 * 1000 // state history shown per line\nconst EVENT_LIMIT = 300\nconst PERMISSIVES = ['estopOk', 'guardOk', 'stopOk']\nconst ALARMS = {\n  estop: { prio: 1, text: 'E-stop status open', help: 'Check the emergency stop and reset it at the machine.' },\n  conflict: { prio: 1, text: 'Motor and horn on together', help: 'The ladder never allows this. Check the address map and the PLC program.' },\n  comm: { prio: 2, text: 'No valid data from the PLC', help: 'Check power, network and PLC address. Shown values are not live.' },\n  guard: { prio: 2 }, // text and help use the line's own name for this input\n  slowStart: { prio: 3, text: 'Start delay too long', help: 'The horn is still on after 4.5 s. Check the start timer in the PLC.' }\n}\n\nfunction newState (now) {\n  return { since: now, lines: {}, alarms: {}, events: [] }\n}\n\nfunction lineState (state, id) {\n  return state.lines[id] ||= { tags: null, at: 0, downSince: {}, hornSince: 0, starts: 0, trips: 0, runMs: 0, lastStop: null, history: [], gaps: [] }\n}\n\nfunction log (state, now, line, text, prio) {\n  state.events.unshift({ at: now, line, text, prio: prio || 0 })\n  state.events.length = Math.min(state.events.length, EVENT_LIMIT)\n}\n\nconst labelOf = (config, tag) => (config.labels && config.labels[tag]) || { estopOk: 'E-stop', guardOk: 'Guard', stopOk: 'Stop' }[tag]\n\n/** Store one poll result. An incomplete or non-boolean sample is refused, so it ages into \"offline\" instead of looking valid. */\nfunction sample (state, config, tags, now) {\n  const wanted = Object.keys(config.tags)\n  if (!tags || !wanted.every(k => typeof tags[k] === 'boolean')) return false\n  const line = lineState(state, config.id)\n  const before = line.tags\n  const live = before && now - line.at <= STALE_MS\n  if (line.at) { line.gaps.push(now - line.at); if (line.gaps.length > 20) line.gaps.shift() }\n\n  for (const tag of PERMISSIVES) {\n    if (!(tag in config.tags)) continue\n    if (tags[tag]) { if (!before || before[tag]) delete line.downSince[tag] } else line.downSince[tag] ||= now\n  }\n  const active = tags.motor || tags.horn\n  const wasActive = before && (before.motor || before.horn)\n  if (live && active && !wasActive) { line.starts++; log(state, now, config.id, 'Start accepted') }\n  if (live && wasActive && !active) {\n    // Inputs and outputs may come from different PLC scans, so an input that opened one poll earlier still counts.\n    const causes = Object.entries(line.downSince).sort((a, b) => a[1] - b[1])\n    const first = causes.filter(c => c[1] === causes[0][1]).map(c => labelOf(config, c[0]))\n    line.lastStop = { at: now, first, together: first.length > 1 }\n    if (causes.some(c => c[0] !== 'stopOk')) line.trips++\n    log(state, now, config.id, first.length ? `Stopped by ${first.join(' and ')}` : 'Stopped; cause not seen between polls')\n  }\n  if (live && before.motor && tags.motor) line.runMs += now - line.at\n  line.hornSince = tags.horn ? ((live && line.hornSince) || now) : 0\n  for (const tag of PERMISSIVES) if (tags[tag]) delete line.downSince[tag]\n  line.tags = { ...tags }\n  line.at = now\n  line.problem = null\n  return true\n}\n\n/** A cause found by the PLC node, such as a refused login. Shown instead of the network advice until data arrives. */\nfunction problem (state, config, { reason, action }, now) {\n  lineState(state, config.id).problem = { reason, action, at: now }\n}\n\n/** What the line is doing, why, and what the operator can do next. */\nfunction status (state, config, now) {\n  const line = lineState(state, config.id)\n  if (!line.at && now - state.since <= STALE_MS) return { code: 'waiting', label: 'Connecting', reason: 'Waiting for the first reading' }\n  if ((!line.at || now - line.at > STALE_MS) && line.problem && now - line.problem.at < PROBLEM_MS) {\n    return { code: 'offline', label: 'No data', reason: line.problem.reason, action: line.problem.action }\n  }\n  if (!line.at || now - line.at > STALE_MS) return { code: 'offline', label: 'No data', reason: ALARMS.comm.text, action: ALARMS.comm.help }\n  const t = line.tags\n  if (t.motor && t.horn) return { code: 'fault', label: 'Fault', reason: ALARMS.conflict.text, action: ALARMS.conflict.help }\n  if (t.motor) return { code: 'running', label: 'Running', reason: 'Motor command on' }\n  if (t.horn) return { code: 'starting', label: 'Starting', reason: 'Horn on, motor starts next', remaining: Math.max(0, 3000 - (now - line.hornSince)) }\n  const open = PERMISSIVES.filter(k => t[k] === false).map(k => labelOf(config, k))\n  if (open.length) return { code: 'blocked', label: 'Blocked', reason: `${open.join(', ')} open`, action: `Restore ${open.join(', ')}, then release and press Start.` }\n  if (t.start && t.armed === false) return { code: 'release', label: 'Release Start', reason: 'Start is held', action: 'Release Start once, then press it again.' }\n  return { code: 'ready', label: 'Ready', reason: 'All permissives healthy', action: 'Press Start at the machine.' }\n}\n\n/** true = present, false = absent, undefined = cannot be known right now. */\nfunction conditions (state, config, now, st) {\n  const line = lineState(state, config.id)\n  if (st.code === 'waiting') return {}\n  if (st.code === 'offline') return { comm: true }\n  const t = line.tags\n  return {\n    comm: false,\n    estop: t.estopOk === false,\n    guard: t.guardOk === false,\n    conflict: t.motor && t.horn,\n    slowStart: t.horn && !t.motor && now - line.hornSince > START_LIMIT_MS\n  }\n}\n\nfunction tick (state, configs, now) {\n  const raised = []\n  for (const config of configs) {\n    const line = lineState(state, config.id)\n    const st = status(state, config, now)\n    const last = line.history[line.history.length - 1]\n    // Nothing is known after the last good sample, so the gap starts there.\n    if (!last || last.code !== st.code) line.history.push({ code: st.code, from: st.code === 'offline' ? Math.max(line.at, last ? last.from : state.since) : now })\n    while (line.history.length > 1 && line.history[1].from < now - WINDOW_MS) line.history.shift()\n\n    const present = conditions(state, config, now, st)\n    for (const code of Object.keys(ALARMS)) {\n      const key = `${config.id}:${code}`\n      const alarm = state.alarms[key]\n      const guard = labelOf(config, 'guardOk')\n      const { prio, text = `${guard} open`, help = `Restore ${guard}, then release and press Start.` } = ALARMS[code]\n      if (present[code] && (!alarm || alarm.cleared)) {\n        state.alarms[key] = { key, line: config.id, prio, text, help, raised: now, cleared: 0, acked: 0, by: '', shelvedUntil: (alarm && alarm.shelvedUntil) || 0 }\n        log(state, now, config.id, text, prio)\n        if (!state.alarms[key].shelvedUntil) raised.push(state.alarms[key])\n      } else if (present[code] === false && alarm && !alarm.cleared) {\n        alarm.cleared = now\n        log(state, now, config.id, `Cleared: ${alarm.text}`)\n      }\n    }\n  }\n  for (const [key, alarm] of Object.entries(state.alarms)) {\n    if (alarm.shelvedUntil && alarm.shelvedUntil <= now) { alarm.shelvedUntil = 0; log(state, now, alarm.line, `Shelving ended: ${alarm.text}`) }\n    if (alarm.cleared && alarm.acked && !alarm.shelvedUntil) delete state.alarms[key]\n  }\n  return raised\n}\n\n/** Alarm commands from the dashboard. They change this list only; nothing is sent to a PLC. */\nfunction command (state, cmd, now, by) {\n  const action = cmd && cmd.action\n  const targets = action === 'ackAll'\n    ? Object.values(state.alarms).filter(a => !a.acked && !a.shelvedUntil)\n    : [cmd && Object.hasOwn(state.alarms, String(cmd.key)) && state.alarms[cmd.key]].filter(Boolean)\n  for (const alarm of targets) {\n    if ((action === 'ack' || action === 'ackAll') && !alarm.acked) {\n      alarm.acked = now\n      alarm.by = by\n      log(state, now, alarm.line, `Acknowledged by ${by}: ${alarm.text}`)\n    } else if (action === 'shelve' && alarm.prio > 1 && !alarm.shelvedUntil) {\n      alarm.shelvedUntil = now + SHELVE_MS\n      log(state, now, alarm.line, `Shelved for 10 min by ${by}: ${alarm.text}`)\n    } else if (action === 'unshelve' && alarm.shelvedUntil) {\n      alarm.shelvedUntil = 0\n      log(state, now, alarm.line, `Unshelved by ${by}: ${alarm.text}`)\n    }\n  }\n}\n\nfunction view (state, configs, now) {\n  const lines = configs.map(config => {\n    const line = lineState(state, config.id)\n    const st = status(state, config, now)\n    const live = !['waiting', 'offline'].includes(st.code)\n    return {\n      id: config.id, name: config.name, cpu: config.cpu, protocol: config.protocol, endpoint: config.endpoint, simulated: config.simulated,\n      status: st, live, tags: line.tags, addresses: config.tags, labels: config.labels || {}, age: line.at ? now - line.at : null,\n      interval: line.gaps.length ? Math.round(line.gaps.reduce((a, b) => a + b, 0) / line.gaps.length) : null,\n      gap: line.gaps.length ? line.gaps[line.gaps.length - 1] : null,\n      starts: line.starts, trips: line.trips, runMs: line.runMs, lastStop: line.lastStop, history: line.history\n    }\n  })\n  const alarms = Object.values(state.alarms).map(a => ({ ...a, name: configs.find(c => c.id === a.line)?.name || a.line }))\n    .sort((a, b) => !!a.acked - !!b.acked || !!a.cleared - !!b.cleared || a.prio - b.prio || b.raised - a.raised)\n  return { now, since: state.since, windowMs: WINDOW_MS, lines, alarms, events: state.events.slice(0, 100).map(e => ({ ...e, name: configs.find(c => c.id === e.line)?.name || e.line })) }\n}\n\n/** Saved between restarts: alarms, events and counters. Live values are not, so old readings never look current. */\nfunction snapshot (state) {\n  const lines = Object.fromEntries(Object.entries(state.lines).map(([id, { starts, trips, runMs, lastStop }]) => [id, { starts, trips, runMs, lastStop }]))\n  return { alarms: state.alarms, events: state.events, lines }\n}\n\nfunction restore (saved, configs, now) {\n  const state = newState(now)\n  if (!saved || typeof saved !== 'object') return state\n  const known = id => configs.some(c => c.id === id)\n  state.events = Array.isArray(saved.events) ? saved.events : []\n  for (const [key, alarm] of Object.entries(saved.alarms || {})) if (known(alarm.line)) state.alarms[key] = { ...alarm }\n  for (const [id, counters] of Object.entries(saved.lines || {})) if (known(id)) Object.assign(lineState(state, id), counters)\n  return state\n}\n\n\n// ---- Node-RED glue ----\nconst configs = context.get('configs')\nconst now = Date.now()\nlet state = context.get('state')\nif (!state) {\n  state = restore(context.get('saved', 'disk'), configs, now)\n  context.set('state', state)\n}\nif (msg.topic === 'sample') {\n  const config = configs.find(c => c.id === msg.line)\n  if (config) sample(state, config, msg.tags, now)\n  return\n}\nif (msg.topic === 'problem') {\n  const config = configs.find(c => c.id === msg.line)\n  if (config) problem(state, config, msg.problem, now)\n  return\n}\nif (msg.topic === 'command') {\n  const client = msg._client || {}\n  const by = client.user?.name || client.user?.username || (client.socketIp ? `station ${client.socketIp.replace('::ffff:', '')}` : 'operator')\n  command(state, msg.payload, now, by)\n}\nconst raised = tick(state, configs, now)\nconst events = state.events[0]?.at || 0\nif (events !== context.get('savedAt') || msg.topic === 'command' || now - (context.get('savedTime') || 0) > 60000) {\n  context.set('saved', snapshot(state), 'disk')\n  context.set('savedAt', events)\n  context.set('savedTime', now)\n}\nconst data = view(state, configs, now)\nglobal.set('hmi', data)\nconst urgent = raised.filter(a => a.prio < 3)\nconst notice = urgent.length ? { payload: urgent.map(a => `${configs.find(c => c.id === a.line).name}: ${a.text}`).join('\\n'), ui_update: { color: urgent.some(a => a.prio === 1) ? '#c62828' : '#8a5a00' } } : null\nconst slow = msg.topic === 'tick' && now - (context.get('slowAt') || 0) >= 2000\nif (slow) context.set('slowAt', now)\nconst rows = slow ? { payload: data.lines.map(l => ({ plc: l.name, protocol: l.protocol, endpoint: l.endpoint, source: l.simulated ? 'Simulator' : 'PLC', state: l.live ? 'Good' : l.status.label, interval: l.interval === null ? '-' : `${l.interval} ms`, age: l.age === null ? '-' : `${(l.age / 1000).toFixed(1)} s` })) } : null\nconst points = slow ? data.lines.filter(l => l.live && l.gap !== null).map(l => ({ topic: l.name, payload: l.gap })) : null\nreturn [{ payload: data }, notice, rows, points]",
     "outputs": 4,
     "timeout": 0,
     "noerr": 0,
@@ -1251,118 +1251,75 @@
     "type": "tab",
     "label": "CODESYS Control Win",
     "disabled": false,
-    "info": "Control Win V3 x64, OPC UA, read only.\n\nAdd a Symbol configuration with read access to these variables. The flow connects without security; configure certificates before using it on a plant network.\n\nLadder: https://github.com/Wayan123/multi-plc-agent/tree/main/examples/codesys/01-digital-interlock",
+    "info": "Control Win V3 x64, OPC UA, read only.\n\nAdd a Symbol configuration with read access to these variables. Set a user, password and certificate thumbprint in .env for an encrypted login; without a user the connection is not encrypted.\n\nLadder: https://github.com/Wayan123/multi-plc-agent/tree/main/examples/codesys/01-digital-interlock",
     "env": []
   },
   {
-    "id": "dfc140125c3b1c2b",
-    "type": "OpcUa-Endpoint",
-    "name": "CODESYS Control Win",
-    "endpoint": "${CODESYS_ENDPOINT}",
-    "secpol": "None",
-    "secmode": "None",
-    "none": true,
-    "login": false,
-    "usercert": false,
-    "usercertificate": "",
-    "userprivatekey": ""
-  },
-  {
     "id": "5f810b8d676500a2",
-    "type": "inject",
-    "name": "Every 0.5 s",
-    "props": [
+    "type": "opcua read",
+    "name": "Read PLC_PRG",
+    "server": "codesys",
+    "interval": 0.5,
+    "items": [
       {
-        "p": "payload"
+        "tag": "start",
+        "nodeId": "ns=4;s=|var|CODESYS Control Win V3 x64.Application.PLC_PRG.StartPB"
+      },
+      {
+        "tag": "stopOk",
+        "nodeId": "ns=4;s=|var|CODESYS Control Win V3 x64.Application.PLC_PRG.StopHealthy"
+      },
+      {
+        "tag": "estopOk",
+        "nodeId": "ns=4;s=|var|CODESYS Control Win V3 x64.Application.PLC_PRG.EStopHealthy"
+      },
+      {
+        "tag": "guardOk",
+        "nodeId": "ns=4;s=|var|CODESYS Control Win V3 x64.Application.PLC_PRG.GuardHealthy"
+      },
+      {
+        "tag": "motor",
+        "nodeId": "ns=4;s=|var|CODESYS Control Win V3 x64.Application.PLC_PRG.Motor"
+      },
+      {
+        "tag": "horn",
+        "nodeId": "ns=4;s=|var|CODESYS Control Win V3 x64.Application.PLC_PRG.Horn"
+      },
+      {
+        "tag": "armed",
+        "nodeId": "ns=4;s=|var|CODESYS Control Win V3 x64.Application.PLC_PRG.Armed"
+      },
+      {
+        "tag": "run",
+        "nodeId": "ns=4;s=|var|CODESYS Control Win V3 x64.Application.PLC_PRG.RunRequest"
       }
     ],
-    "payload": "",
-    "payloadType": "date",
-    "repeat": "0.5",
-    "crontab": "",
-    "once": true,
-    "onceDelay": 1,
-    "topic": "",
+    "outputs": 2,
     "z": "9f611b3a63e61325",
     "x": 130,
     "y": 80,
     "wires": [
       [
         "3cf22906ab9c443b"
+      ],
+      [
+        "6ce29a394f2469ef"
       ]
     ]
   },
   {
     "id": "3cf22906ab9c443b",
     "type": "function",
-    "name": "Node IDs",
-    "func": "// The OPC UA node reconnects by itself. A request while it is disconnected starts another\n// connection attempt with a dozen log lines, so ask once a minute until the session is back.\nconst now = Date.now()\nif (now - (flow.get('answeredAt') || 0) > 5000 && now - (context.get('askedAt') || 0) < 60000) return\ncontext.set('askedAt', now)\nmsg.topic = 'readmultiple'\nmsg.payload = [\n  \"ns=4;s=|var|CODESYS Control Win V3 x64.Application.PLC_PRG.StartPB\",\n  \"ns=4;s=|var|CODESYS Control Win V3 x64.Application.PLC_PRG.StopHealthy\",\n  \"ns=4;s=|var|CODESYS Control Win V3 x64.Application.PLC_PRG.EStopHealthy\",\n  \"ns=4;s=|var|CODESYS Control Win V3 x64.Application.PLC_PRG.GuardHealthy\",\n  \"ns=4;s=|var|CODESYS Control Win V3 x64.Application.PLC_PRG.Motor\",\n  \"ns=4;s=|var|CODESYS Control Win V3 x64.Application.PLC_PRG.Horn\",\n  \"ns=4;s=|var|CODESYS Control Win V3 x64.Application.PLC_PRG.Armed\",\n  \"ns=4;s=|var|CODESYS Control Win V3 x64.Application.PLC_PRG.RunRequest\"\n]\nreturn msg",
-    "outputs": 1,
-    "timeout": 0,
-    "noerr": 0,
-    "initialize": "",
-    "finalize": "",
-    "libs": [],
-    "z": "9f611b3a63e61325",
-    "x": 360,
-    "y": 80,
-    "wires": [
-      [
-        "7e1161fdf0512c48"
-      ]
-    ]
-  },
-  {
-    "id": "7e1161fdf0512c48",
-    "type": "OpcUa-Client",
-    "name": "Read PLC_PRG",
-    "endpoint": "dfc140125c3b1c2b",
-    "action": "readmultiple",
-    "deadbandtype": "a",
-    "deadbandvalue": 1,
-    "time": 10,
-    "timeUnit": "s",
-    "certificate": "n",
-    "localfile": "",
-    "localkeyfile": "",
-    "securitymode": "None",
-    "securitypolicy": "None",
-    "useTransport": false,
-    "maxChunkCount": 1,
-    "maxMessageSize": 8192,
-    "receiveBufferSize": 8192,
-    "sendBufferSize": 8192,
-    "setstatusandtime": false,
-    "keepsessionalive": false,
-    "applicationName": "multi-plc-hmi",
-    "applicationUri": "",
-    "outputs": 3,
-    "z": "9f611b3a63e61325",
-    "x": 590,
-    "y": 80,
-    "wires": [
-      [],
-      [
-        "3e8d500880631279"
-      ],
-      [
-        "cbd2dd555d311eca"
-      ]
-    ]
-  },
-  {
-    "id": "cbd2dd555d311eca",
-    "type": "function",
     "z": "9f611b3a63e61325",
     "name": "To common tags",
-    "func": "// Output 3 carries all values of one read. A bad status leaves the tag undefined, so the sample is refused.\nconst names = [\"start\",\"stopOk\",\"estopOk\",\"guardOk\",\"motor\",\"horn\",\"armed\",\"run\"]\nconst values = Array.isArray(msg.payload) ? msg.payload : []\nif (values.length) flow.set('answeredAt', Date.now())\nconst tags = Object.fromEntries(names.map((name, i) => [name, values[i]?.statusCode?.value === 0 ? values[i].value?.value : undefined]))\nreturn { topic: 'sample', line: 'codesys', tags }",
+    "func": "const tags = msg.payload\nreturn { topic: 'sample', line: 'codesys', tags }",
     "outputs": 1,
     "timeout": 0,
     "noerr": 0,
     "initialize": "",
     "finalize": "",
     "libs": [],
-    "x": 820,
+    "x": 360,
     "y": 80,
     "wires": [
       [
@@ -1371,18 +1328,18 @@
     ]
   },
   {
-    "id": "3e8d500880631279",
+    "id": "6ce29a394f2469ef",
     "type": "function",
     "z": "9f611b3a63e61325",
-    "name": "Connection events",
-    "func": "if (msg.status === 'session active') flow.set('answeredAt', Date.now()) // resume polling\nif (/BadUserAccessDenied|BadIdentityToken/.test(String(msg.error))) return { topic: 'refused', line: 'codesys' }",
+    "name": "Problem to HMI",
+    "func": "return { topic: 'problem', line: 'codesys', problem: msg.payload }",
     "outputs": 1,
     "timeout": 0,
     "noerr": 0,
     "initialize": "",
     "finalize": "",
     "libs": [],
-    "x": 820,
+    "x": 360,
     "y": 160,
     "wires": [
       [
@@ -1399,8 +1356,8 @@
     "links": [
       "fbaba15f411b99d0"
     ],
-    "x": 130,
-    "y": 160,
+    "x": 590,
+    "y": 80,
     "wires": []
   },
   {
