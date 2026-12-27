@@ -26,20 +26,24 @@ if (!simulator && flows.includes('Simulator (127.0.0.1)')) {
   throw new Error('These flows include the simulator page. Build live flows first: node build.mjs --lines <your PLCs> --live --out live-flows.json, then set HMI_FLOWS=live-flows.json')
 }
 // Keep the password out of the environment: function nodes can read that.
-const login = { user: env.CODESYS_USER || '', password: env.CODESYS_PASSWORD || '', thumbprint: env.CODESYS_THUMBPRINT || '' }
-delete env.CODESYS_PASSWORD
 const opcuaServers = {}
-function opcuaServer (env, plc) {
+function opcuaServer (plc) {
+  const prefix = plc.id.toUpperCase()
+  const [user, password, thumbprint] = ['USER', 'PASSWORD', 'THUMBPRINT'].map(name => env[`${prefix}_${name}`] || '')
+  delete env[`${prefix}_PASSWORD`]
   const endpoint = `opc.tcp://${env[plc.hostEnv]}:${env[plc.portEnv]}`
   if (simulator) return { endpoint } // the simulator has no users; never send it a real login
-  if (!login.user !== !login.password) throw new Error('Set both CODESYS_USER and CODESYS_PASSWORD, or neither')
-  if (login.thumbprint && ![40, 64].includes(login.thumbprint.replace(/[^0-9a-f]/gi, '').length)) {
-    throw new Error('CODESYS_THUMBPRINT must be the SHA-1 (40 digits) or SHA-256 (64 digits) thumbprint of the PLC certificate')
+  if (!user !== !password) throw new Error(`Set both ${prefix}_USER and ${prefix}_PASSWORD, or neither`)
+  if (thumbprint && ![40, 64].includes(thumbprint.replace(/[^0-9a-f]/gi, '').length)) {
+    throw new Error(`${prefix}_THUMBPRINT must be the SHA-1 (40 digits) or SHA-256 (64 digits) thumbprint of the PLC certificate`)
   }
-  return { endpoint, ...login }
+  return { endpoint, user, password, thumbprint }
 }
 for (const plc of plcs) {
-  if (!flows.includes(plc.example)) continue
+  if (!flows.includes(plc.example)) {
+    delete env[`${plc.id.toUpperCase()}_PASSWORD`]
+    continue
+  }
   if (simulator) {
     env[plc.hostEnv] = '127.0.0.1' // simulator mode never contacts a real address
     env[plc.portEnv] = String(plc.simPort + Number(env.HMI_SIM_OFFSET || 0))
@@ -47,7 +51,7 @@ for (const plc of plcs) {
     throw new Error(`Set ${plc.hostEnv} to the address of the ${plc.name}, or build the flows without it`)
   }
   env[plc.portEnv] ||= String(plc.defaultPort)
-  if (plc.id === 'codesys') opcuaServers.codesys = opcuaServer(env, plc)
+  if (plc.protocol === 'OPC UA') opcuaServers[plc.id] = opcuaServer(plc)
 }
 
 const secured = env.HMI_USER && env.HMI_PASSWORD_HASH

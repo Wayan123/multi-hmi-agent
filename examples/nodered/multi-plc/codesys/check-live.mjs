@@ -18,7 +18,7 @@ const plc = JSON.parse(readFileSync(new URL('../plcs.json', import.meta.url), 'u
 const node = tag => ({ nodeId: plc.nodePrefix + plc.tags[tag], attributeId: AttributeIds.Value })
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 
-const pkiFolder = path.resolve(fileURLToPath(new URL('..', import.meta.url)), HMI_DATA, 'opcua-client-pki')
+const pkiFolder = path.resolve(fileURLToPath(new URL('..', import.meta.url)), HMI_DATA, 'opcua-client-pki', 'codesys')
 const { session, close } = await connect({ endpoint, user, password, thumbprint, pkiFolder })
 const write = (tag, value) => session.write({ ...node(tag), value: { value: { dataType: 'Boolean', value } } })
 const tags = Object.keys(plc.tags)

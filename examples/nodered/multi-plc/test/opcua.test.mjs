@@ -58,6 +58,21 @@ test('an encrypted login reads every variable; a wrong password or no login is r
   await fails({ user: '', password: '' }, 'The PLC refused the login')
 })
 
+test('a namespace given by URI is found at any index, and a missing one is explained', async () => {
+  const twincat = plcs.find(p => p.id === 'twincat')
+  const ids = Object.values(twincat.tags).map(name => twincat.nodePrefix + name)
+  const server = await serveOpcua(plc, PORT + 2, twincat, path.join(data, 'twincat'))
+  const reader = await open({ endpoint: `opc.tcp://127.0.0.1:${PORT + 2}`, user: '', password: '', pkiFolder: path.join(data, 'client-twincat') })
+  try {
+    assert.notEqual(server.server.engine.addressSpace.getNamespaceIndex('urn:BeckhoffAutomation:Ua:PLC1'), 4)
+    assert.deepEqual(await reader.read(ids), Object.keys(twincat.tags).map(tag => tag === 'motor'))
+    await assert.rejects(reader.read(['nsu=urn:BeckhoffAutomation:Ua:PLC2;s=MAIN.Motor']), /program is not published/)
+  } finally {
+    await reader.close()
+    await server.close()
+  }
+})
+
 test('a password is never sent to a PLC without encryption', async () => {
   const plain = await serveOpcua(plc, PORT + 1, config, path.join(data, 'plain'))
   try {
@@ -68,17 +83,20 @@ test('a password is never sent to a PLC without encryption', async () => {
 })
 
 test('settings keep the password out of the environment and check the login', () => {
-  const clean = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(HMI|CODESYS)_/.test(name)))
+  const clean = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(HMI|CODESYS|SYSMAC|TWINCAT)_/.test(name)))
   const load = extra => spawnSync(process.execPath, ['-e', `
     const { build } = require('./build.mjs')
-    require('fs').writeFileSync(process.env.HMI_FLOWS, JSON.stringify(build({ lines: ['codesys'], live: process.env.HMI_SIMULATOR === '0' })))
+    require('fs').writeFileSync(process.env.HMI_FLOWS, JSON.stringify(build({ lines: (process.env.LINES || 'codesys').split(','), live: process.env.HMI_SIMULATOR === '0' })))
     const s = require('./settings.cjs')
-    console.log(JSON.stringify([s.opcuaServers.codesys, 'CODESYS_PASSWORD' in process.env]))`],
+    console.log(JSON.stringify([s.opcuaServers.codesys, Object.keys(process.env).some(name => name.endsWith('_PASSWORD')), s.opcuaServers]))`],
   { cwd: ROOT, encoding: 'utf8', env: { ...clean, HMI_FLOWS: path.join(data, 'flows.json'), HMI_SIMULATOR: '0', CODESYS_HOST: '10.0.0.5', ...extra } })
   const login = { CODESYS_USER: 'hmi', CODESYS_PASSWORD: PASSWORD, CODESYS_THUMBPRINT: 'AB'.repeat(20) }
-  assert.deepEqual(JSON.parse(load(login).stdout), [{ endpoint: 'opc.tcp://10.0.0.5:4840', user: 'hmi', password: PASSWORD, thumbprint: 'AB'.repeat(20) }, false])
+  assert.deepEqual(JSON.parse(load({ ...login, TWINCAT_PASSWORD: 'unused' }).stdout).slice(0, 2), [{ endpoint: 'opc.tcp://10.0.0.5:4840', user: 'hmi', password: PASSWORD, thumbprint: 'AB'.repeat(20) }, false])
   assert.ok(!load(login).stderr.includes(PASSWORD))
   assert.deepEqual(JSON.parse(load({ ...login, HMI_SIMULATOR: '1' }).stdout)[0], { endpoint: 'opc.tcp://127.0.0.1:14840' })
+  // Each PLC keeps its own login; one never receives the password of another.
+  const [, , servers] = JSON.parse(load({ ...login, LINES: 'codesys,sysmac,twincat', SYSMAC_HOST: '10.0.0.6', TWINCAT_HOST: '10.0.0.7', TWINCAT_USER: 'viewer', TWINCAT_PASSWORD: 'other' }).stdout)
+  assert.deepEqual([servers.sysmac.password, servers.twincat.user, servers.twincat.password, servers.twincat.endpoint], ['', 'viewer', 'other', 'opc.tcp://10.0.0.7:4840'])
   assert.match(load({ CODESYS_USER: 'hmi' }).stderr, /both CODESYS_USER and CODESYS_PASSWORD/)
   assert.match(load({ ...login, CODESYS_THUMBPRINT: 'abc' }).stderr, /CODESYS_THUMBPRINT must be/)
 })

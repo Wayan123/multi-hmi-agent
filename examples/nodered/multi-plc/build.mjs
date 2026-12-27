@@ -12,6 +12,16 @@ const read = file => readFileSync(path.join(ROOT, file), 'utf8')
 const id = name => createHash('sha256').update(name).digest('hex').slice(0, 16)
 const POLL_S = 0.5
 
+function opcua (plc) {
+  return {
+    config: [],
+    polled: true,
+    chain: [{ type: 'opcua read', name: 'Read variables', server: plc.id, interval: POLL_S, items: Object.entries(plc.tags).map(([tag, name]) => ({ tag, nodeId: plc.nodePrefix + name })), outputs: 2 }],
+    problems: { from: 0, output: 1 },
+    map: 'const tags = msg.payload'
+  }
+}
+
 // Each driver returns its config nodes and a chain of read nodes ending in a function
 // that sends { line, tags: { <tag>: boolean } }. There is no write node in any of them.
 const DRIVERS = {
@@ -47,15 +57,9 @@ const DRIVERS = {
       map: 'const [start, stopOk, estopOk, guardOk] = msg.x || []\nconst [motor, horn] = msg.y || []\nconst [armed, run] = msg.payload || []\nconst tags = { start, stopOk, estopOk, guardOk, motor, horn, armed, run }'
     }
   },
-  codesys (plc) {
-    return {
-      config: [],
-      polled: true,
-      chain: [{ type: 'opcua read', name: 'Read PLC_PRG', server: plc.id, interval: POLL_S, items: Object.entries(plc.tags).map(([tag, name]) => ({ tag, nodeId: plc.nodePrefix + name })), outputs: 2 }],
-      problems: { from: 0, output: 1 },
-      map: 'const tags = msg.payload'
-    }
-  }
+  codesys: opcua,
+  sysmac: opcua,
+  twincat: opcua
 }
 
 // Copies rather than moves: modbus-getter ignores a message without a payload.

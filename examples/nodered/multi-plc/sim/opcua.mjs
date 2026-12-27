@@ -1,4 +1,4 @@
-// OPC UA server with the node IDs a CODESYS symbol configuration publishes. All variables are read-only.
+// OPC UA server with the node IDs that CODESYS, Sysmac and TwinCAT publish. All variables are read-only.
 import { createRequire } from 'node:module'
 import path from 'node:path'
 
@@ -22,12 +22,14 @@ export async function serveOpcua (plc, port, config, dataDir, login) {
   await server.initialize()
   const space = server.engine.addressSpace
   const root = space.getOwnNamespace().addFolder(space.rootFolder.objects, { browseName: 'PLC_PRG' })
-  while (space.getNamespaceArray().length < 5) space.registerNamespace(`urn:multi-plc-hmi:sim:${space.getNamespaceArray().length}`)
-  const ns = space.getNamespace(4)
+  // TwinCAT names its namespace by URI. Give it an unusual index, so that a client with a fixed index fails.
+  const [, index, uri] = /^(?:ns=(\d+)|nsu=([^;]+));/.exec(config.nodePrefix)
+  while (space.getNamespaceArray().length < (uri ? 6 : +index + 1)) space.registerNamespace(`urn:multi-plc-hmi:sim:${space.getNamespaceArray().length}`)
+  const ns = uri ? space.registerNamespace(uri) : space.getNamespace(+index)
   for (const [tag, name] of Object.entries(config.tags)) {
     ns.addVariable({
       organizedBy: root,
-      nodeId: `${config.nodePrefix}${name}`.replace(/^ns=\d+;/, ''),
+      nodeId: `${config.nodePrefix}${name}`.replace(/^nsu?=[^;]+;/, ''),
       browseName: name,
       dataType: 'Boolean',
       accessLevel: 'CurrentRead',
