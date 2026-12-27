@@ -1,0 +1,1571 @@
+[
+  {
+    "id": "d3ef7de562f9a4a3",
+    "type": "ui-base",
+    "name": "Multi-PLC HMI",
+    "path": "/dashboard",
+    "appIcon": "",
+    "includeClientData": true,
+    "acceptsClientConfig": [
+      "ui-notification",
+      "ui-control"
+    ],
+    "showPathInSidebar": false,
+    "headerContent": "page",
+    "navigationStyle": "default",
+    "titleBarStyle": "default",
+    "showReconnectNotification": true,
+    "notificationDisplayTime": 5,
+    "showDisconnectNotification": true,
+    "allowInstall": true,
+    "allowDebugView": false
+  },
+  {
+    "id": "3cb8201e7ff1e777",
+    "type": "ui-theme",
+    "name": "Control room",
+    "colors": {
+      "surface": "#17191c",
+      "primary": "#8ab4d8",
+      "bgPage": "#101214",
+      "groupBg": "#191c1f",
+      "groupOutline": "#2b3036"
+    },
+    "sizes": {
+      "density": "default",
+      "pagePadding": "16px",
+      "groupGap": "16px",
+      "groupBorderRadius": "4px",
+      "widgetGap": "12px"
+    }
+  },
+  {
+    "id": "440e327062944eac",
+    "type": "ui-page",
+    "name": "Lines",
+    "ui": "d3ef7de562f9a4a3",
+    "path": "/lines",
+    "icon": "factory",
+    "layout": "grid",
+    "theme": "3cb8201e7ff1e777",
+    "breakpoints": [
+      {
+        "name": "Default",
+        "px": "0",
+        "cols": "3"
+      },
+      {
+        "name": "Tablet",
+        "px": "576",
+        "cols": "6"
+      },
+      {
+        "name": "Small Desktop",
+        "px": "768",
+        "cols": "9"
+      },
+      {
+        "name": "Desktop",
+        "px": "1024",
+        "cols": "12"
+      }
+    ],
+    "order": 1,
+    "className": "",
+    "visible": "true",
+    "disabled": "false"
+  },
+  {
+    "id": "b590ce8e040f5dfd",
+    "type": "ui-page",
+    "name": "Alarms",
+    "ui": "d3ef7de562f9a4a3",
+    "path": "/alarms",
+    "icon": "bell-outline",
+    "layout": "grid",
+    "theme": "3cb8201e7ff1e777",
+    "breakpoints": [
+      {
+        "name": "Default",
+        "px": "0",
+        "cols": "3"
+      },
+      {
+        "name": "Tablet",
+        "px": "576",
+        "cols": "6"
+      },
+      {
+        "name": "Small Desktop",
+        "px": "768",
+        "cols": "9"
+      },
+      {
+        "name": "Desktop",
+        "px": "1024",
+        "cols": "12"
+      }
+    ],
+    "order": 2,
+    "className": "",
+    "visible": "true",
+    "disabled": "false"
+  },
+  {
+    "id": "052bf9edf853bf2a",
+    "type": "ui-page",
+    "name": "Connections",
+    "ui": "d3ef7de562f9a4a3",
+    "path": "/connections",
+    "icon": "lan-connect",
+    "layout": "grid",
+    "theme": "3cb8201e7ff1e777",
+    "breakpoints": [
+      {
+        "name": "Default",
+        "px": "0",
+        "cols": "3"
+      },
+      {
+        "name": "Tablet",
+        "px": "576",
+        "cols": "6"
+      },
+      {
+        "name": "Small Desktop",
+        "px": "768",
+        "cols": "9"
+      },
+      {
+        "name": "Desktop",
+        "px": "1024",
+        "cols": "12"
+      }
+    ],
+    "order": 3,
+    "className": "",
+    "visible": "true",
+    "disabled": "false"
+  },
+  {
+    "id": "5617c1a6d0f33fa9",
+    "type": "tab",
+    "label": "HMI core",
+    "disabled": false,
+    "info": "Receives samples from every PLC tab, works out status and alarms, and feeds the dashboard. It has no connection back to a PLC.",
+    "env": []
+  },
+  {
+    "id": "fbaba15f411b99d0",
+    "type": "link in",
+    "z": "5617c1a6d0f33fa9",
+    "name": "PLC samples",
+    "links": [
+      "328f121cf812be57",
+      "0d6cc64df6e1b0d0",
+      "d7cc28252632d79f",
+      "67f327306671fc71",
+      "1c9893eb1e4d5338"
+    ],
+    "x": 95,
+    "y": 60,
+    "wires": [
+      [
+        "ed9f6f25068608ef"
+      ]
+    ]
+  },
+  {
+    "id": "55a4bc5be68ea5c3",
+    "type": "inject",
+    "z": "5617c1a6d0f33fa9",
+    "name": "Every 0.5 s",
+    "props": [
+      {
+        "p": "topic",
+        "vt": "str"
+      }
+    ],
+    "repeat": "0.5",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 0.5,
+    "topic": "tick",
+    "x": 130,
+    "y": 120,
+    "wires": [
+      [
+        "ed9f6f25068608ef"
+      ]
+    ]
+  },
+  {
+    "id": "ed9f6f25068608ef",
+    "type": "function",
+    "z": "5617c1a6d0f33fa9",
+    "name": "Engine",
+    "func": "// Line status and alarm engine. build.mjs copies this file into the \"Engine\" function node.\n// Pure functions: every call receives the time, so the tests control the clock.\nconst STALE_MS = 3000 // no complete sample for this long: the line is offline\nconst START_LIMIT_MS = 4500 // the horn phase takes 3 s; allow polling delay on top\nconst SHELVE_MS = 10 * 60 * 1000\nconst WINDOW_MS = 10 * 60 * 1000 // state history shown per line\nconst EVENT_LIMIT = 300\nconst PERMISSIVES = ['estopOk', 'guardOk', 'stopOk']\nconst ALARMS = {\n  estop: { prio: 1, text: 'E-stop status open', help: 'Check the emergency stop and reset it at the machine.' },\n  conflict: { prio: 1, text: 'Motor and horn on together', help: 'The ladder never allows this. Check the address map and the PLC program.' },\n  comm: { prio: 2, text: 'No valid data from the PLC', help: 'Check power, network and PLC address. Shown values are not live.' },\n  guard: { prio: 2 }, // text and help use the line's own name for this input\n  slowStart: { prio: 3, text: 'Start delay too long', help: 'The horn is still on after 4.5 s. Check the start timer in the PLC.' }\n}\n\nfunction newState (now) {\n  return { since: now, lines: {}, alarms: {}, events: [] }\n}\n\nfunction lineState (state, id) {\n  return state.lines[id] ||= { tags: null, at: 0, downSince: {}, hornSince: 0, starts: 0, trips: 0, runMs: 0, lastStop: null, history: [], gaps: [] }\n}\n\nfunction log (state, now, line, text, prio) {\n  state.events.unshift({ at: now, line, text, prio: prio || 0 })\n  state.events.length = Math.min(state.events.length, EVENT_LIMIT)\n}\n\nconst labelOf = (config, tag) => (config.labels && config.labels[tag]) || { estopOk: 'E-stop', guardOk: 'Guard', stopOk: 'Stop' }[tag]\n\n/** Store one poll result. An incomplete or non-boolean sample is refused, so it ages into \"offline\" instead of looking valid. */\nfunction sample (state, config, tags, now) {\n  const wanted = Object.keys(config.tags)\n  if (!tags || !wanted.every(k => typeof tags[k] === 'boolean')) return false\n  const line = lineState(state, config.id)\n  const before = line.tags\n  const live = before && now - line.at <= STALE_MS\n  if (line.at) { line.gaps.push(now - line.at); if (line.gaps.length > 20) line.gaps.shift() }\n\n  for (const tag of PERMISSIVES) {\n    if (!(tag in config.tags)) continue\n    if (tags[tag]) { if (!before || before[tag]) delete line.downSince[tag] } else line.downSince[tag] ||= now\n  }\n  const active = tags.motor || tags.horn\n  const wasActive = before && (before.motor || before.horn)\n  if (live && active && !wasActive) { line.starts++; log(state, now, config.id, 'Start accepted') }\n  if (live && wasActive && !active) {\n    // Inputs and outputs may come from different PLC scans, so an input that opened one poll earlier still counts.\n    const causes = Object.entries(line.downSince).sort((a, b) => a[1] - b[1])\n    const first = causes.filter(c => c[1] === causes[0][1]).map(c => labelOf(config, c[0]))\n    line.lastStop = { at: now, first, together: first.length > 1 }\n    if (causes.some(c => c[0] !== 'stopOk')) line.trips++\n    log(state, now, config.id, first.length ? `Stopped by ${first.join(' and ')}` : 'Stopped; cause not seen between polls')\n  }\n  if (live && before.motor && tags.motor) line.runMs += now - line.at\n  line.hornSince = tags.horn ? ((live && line.hornSince) || now) : 0\n  for (const tag of PERMISSIVES) if (tags[tag]) delete line.downSince[tag]\n  line.tags = { ...tags }\n  line.at = now\n  return true\n}\n\n/** What the line is doing, why, and what the operator can do next. */\nfunction status (state, config, now) {\n  const line = lineState(state, config.id)\n  if (!line.at && now - state.since <= STALE_MS) return { code: 'waiting', label: 'Connecting', reason: 'Waiting for the first reading' }\n  if (!line.at || now - line.at > STALE_MS) return { code: 'offline', label: 'No data', reason: ALARMS.comm.text, action: ALARMS.comm.help }\n  const t = line.tags\n  if (t.motor && t.horn) return { code: 'fault', label: 'Fault', reason: ALARMS.conflict.text, action: ALARMS.conflict.help }\n  if (t.motor) return { code: 'running', label: 'Running', reason: 'Motor command on' }\n  if (t.horn) return { code: 'starting', label: 'Starting', reason: 'Horn on, motor starts next', remaining: Math.max(0, 3000 - (now - line.hornSince)) }\n  const open = PERMISSIVES.filter(k => t[k] === false).map(k => labelOf(config, k))\n  if (open.length) return { code: 'blocked', label: 'Blocked', reason: `${open.join(', ')} open`, action: `Restore ${open.join(', ')}, then release and press Start.` }\n  if (t.start && t.armed === false) return { code: 'release', label: 'Release Start', reason: 'Start is held', action: 'Release Start once, then press it again.' }\n  return { code: 'ready', label: 'Ready', reason: 'All permissives healthy', action: 'Press Start at the machine.' }\n}\n\n/** true = present, false = absent, undefined = cannot be known right now. */\nfunction conditions (state, config, now, st) {\n  const line = lineState(state, config.id)\n  if (st.code === 'waiting') return {}\n  if (st.code === 'offline') return { comm: true }\n  const t = line.tags\n  return {\n    comm: false,\n    estop: t.estopOk === false,\n    guard: t.guardOk === false,\n    conflict: t.motor && t.horn,\n    slowStart: t.horn && !t.motor && now - line.hornSince > START_LIMIT_MS\n  }\n}\n\nfunction tick (state, configs, now) {\n  const raised = []\n  for (const config of configs) {\n    const line = lineState(state, config.id)\n    const st = status(state, config, now)\n    const last = line.history[line.history.length - 1]\n    // Nothing is known after the last good sample, so the gap starts there.\n    if (!last || last.code !== st.code) line.history.push({ code: st.code, from: st.code === 'offline' ? Math.max(line.at, last ? last.from : state.since) : now })\n    while (line.history.length > 1 && line.history[1].from < now - WINDOW_MS) line.history.shift()\n\n    const present = conditions(state, config, now, st)\n    for (const code of Object.keys(ALARMS)) {\n      const key = `${config.id}:${code}`\n      const alarm = state.alarms[key]\n      const guard = labelOf(config, 'guardOk')\n      const { prio, text = `${guard} open`, help = `Restore ${guard}, then release and press Start.` } = ALARMS[code]\n      if (present[code] && (!alarm || alarm.cleared)) {\n        state.alarms[key] = { key, line: config.id, prio, text, help, raised: now, cleared: 0, acked: 0, by: '', shelvedUntil: (alarm && alarm.shelvedUntil) || 0 }\n        log(state, now, config.id, text, prio)\n        if (!state.alarms[key].shelvedUntil) raised.push(state.alarms[key])\n      } else if (present[code] === false && alarm && !alarm.cleared) {\n        alarm.cleared = now\n        log(state, now, config.id, `Cleared: ${alarm.text}`)\n      }\n    }\n  }\n  for (const [key, alarm] of Object.entries(state.alarms)) {\n    if (alarm.shelvedUntil && alarm.shelvedUntil <= now) { alarm.shelvedUntil = 0; log(state, now, alarm.line, `Shelving ended: ${alarm.text}`) }\n    if (alarm.cleared && alarm.acked && !alarm.shelvedUntil) delete state.alarms[key]\n  }\n  return raised\n}\n\n/** Alarm commands from the dashboard. They change this list only; nothing is sent to a PLC. */\nfunction command (state, cmd, now, by) {\n  const action = cmd && cmd.action\n  const targets = action === 'ackAll'\n    ? Object.values(state.alarms).filter(a => !a.acked && !a.shelvedUntil)\n    : [cmd && Object.hasOwn(state.alarms, String(cmd.key)) && state.alarms[cmd.key]].filter(Boolean)\n  for (const alarm of targets) {\n    if ((action === 'ack' || action === 'ackAll') && !alarm.acked) {\n      alarm.acked = now\n      alarm.by = by\n      log(state, now, alarm.line, `Acknowledged by ${by}: ${alarm.text}`)\n    } else if (action === 'shelve' && alarm.prio > 1 && !alarm.shelvedUntil) {\n      alarm.shelvedUntil = now + SHELVE_MS\n      log(state, now, alarm.line, `Shelved for 10 min by ${by}: ${alarm.text}`)\n    } else if (action === 'unshelve' && alarm.shelvedUntil) {\n      alarm.shelvedUntil = 0\n      log(state, now, alarm.line, `Unshelved by ${by}: ${alarm.text}`)\n    }\n  }\n}\n\nfunction view (state, configs, now) {\n  const lines = configs.map(config => {\n    const line = lineState(state, config.id)\n    const st = status(state, config, now)\n    const live = !['waiting', 'offline'].includes(st.code)\n    return {\n      id: config.id, name: config.name, cpu: config.cpu, protocol: config.protocol, endpoint: config.endpoint, simulated: config.simulated,\n      status: st, live, tags: line.tags, addresses: config.tags, labels: config.labels || {}, age: line.at ? now - line.at : null,\n      interval: line.gaps.length ? Math.round(line.gaps.reduce((a, b) => a + b, 0) / line.gaps.length) : null,\n      gap: line.gaps.length ? line.gaps[line.gaps.length - 1] : null,\n      starts: line.starts, trips: line.trips, runMs: line.runMs, lastStop: line.lastStop, history: line.history\n    }\n  })\n  const alarms = Object.values(state.alarms).map(a => ({ ...a, name: configs.find(c => c.id === a.line)?.name || a.line }))\n    .sort((a, b) => !!a.acked - !!b.acked || !!a.cleared - !!b.cleared || a.prio - b.prio || b.raised - a.raised)\n  return { now, since: state.since, windowMs: WINDOW_MS, lines, alarms, events: state.events.slice(0, 100).map(e => ({ ...e, name: configs.find(c => c.id === e.line)?.name || e.line })) }\n}\n\n/** Saved between restarts: alarms, events and counters. Live values are not, so old readings never look current. */\nfunction snapshot (state) {\n  const lines = Object.fromEntries(Object.entries(state.lines).map(([id, { starts, trips, runMs, lastStop }]) => [id, { starts, trips, runMs, lastStop }]))\n  return { alarms: state.alarms, events: state.events, lines }\n}\n\nfunction restore (saved, configs, now) {\n  const state = newState(now)\n  if (!saved || typeof saved !== 'object') return state\n  const known = id => configs.some(c => c.id === id)\n  state.events = Array.isArray(saved.events) ? saved.events : []\n  for (const [key, alarm] of Object.entries(saved.alarms || {})) if (known(alarm.line)) state.alarms[key] = { ...alarm }\n  for (const [id, counters] of Object.entries(saved.lines || {})) if (known(id)) Object.assign(lineState(state, id), counters)\n  return state\n}\n\n\n// ---- Node-RED glue ----\nconst configs = context.get('configs')\nconst now = Date.now()\nlet state = context.get('state')\nif (!state) {\n  state = restore(context.get('saved', 'disk'), configs, now)\n  context.set('state', state)\n}\nif (msg.topic === 'sample') {\n  const config = configs.find(c => c.id === msg.line)\n  if (config) sample(state, config, msg.tags, now)\n  return\n}\nif (msg.topic === 'command') {\n  const client = msg._client || {}\n  const by = client.user?.name || client.user?.username || (client.socketIp ? `station ${client.socketIp.replace('::ffff:', '')}` : 'operator')\n  command(state, msg.payload, now, by)\n}\nconst raised = tick(state, configs, now)\nconst events = state.events[0]?.at || 0\nif (events !== context.get('savedAt') || msg.topic === 'command' || now - (context.get('savedTime') || 0) > 60000) {\n  context.set('saved', snapshot(state), 'disk')\n  context.set('savedAt', events)\n  context.set('savedTime', now)\n}\nconst data = view(state, configs, now)\nglobal.set('hmi', data)\nconst urgent = raised.filter(a => a.prio < 3)\nconst notice = urgent.length ? { payload: urgent.map(a => `${configs.find(c => c.id === a.line).name}: ${a.text}`).join('\\n'), ui_update: { color: urgent.some(a => a.prio === 1) ? '#c62828' : '#8a5a00' } } : null\nconst slow = msg.topic === 'tick' && now - (context.get('slowAt') || 0) >= 2000\nif (slow) context.set('slowAt', now)\nconst rows = slow ? { payload: data.lines.map(l => ({ plc: l.name, protocol: l.protocol, endpoint: l.endpoint, source: l.simulated ? 'Simulator' : 'PLC', state: l.live ? 'Good' : l.status.label, interval: l.interval === null ? '-' : `${l.interval} ms`, age: l.age === null ? '-' : `${(l.age / 1000).toFixed(1)} s` })) } : null\nconst points = slow ? data.lines.filter(l => l.live && l.gap !== null).map(l => ({ topic: l.name, payload: l.gap })) : null\nreturn [{ payload: data }, notice, rows, points]",
+    "outputs": 4,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "const configs = [{\"id\":\"siemens\",\"name\":\"Siemens S7-1200\",\"cpu\":\"CPU 1212C DC/DC/DC\",\"protocol\":\"S7comm\",\"tags\":{\"start\":\"I0.0\",\"stopOk\":\"I0.1\",\"estopOk\":\"I0.2\",\"guardOk\":\"I0.3\",\"motor\":\"Q0.0\",\"horn\":\"Q0.1\"},\"hostEnv\":\"SIEMENS_HOST\",\"portEnv\":\"SIEMENS_PORT\"},{\"id\":\"omron\",\"name\":\"Omron CP1H\",\"cpu\":\"CP1H-X40DT-D\",\"protocol\":\"FINS/UDP\",\"tags\":{\"start\":\"CIO0.00\",\"stopOk\":\"CIO0.01\",\"guardOk\":\"CIO1.00\",\"motor\":\"CIO101.00\",\"horn\":\"CIO100.00\",\"armed\":\"W0.01\",\"run\":\"W0.00\"},\"labels\":{\"guardOk\":\"Permissive\"},\"hostEnv\":\"OMRON_HOST\",\"portEnv\":\"OMRON_PORT\"},{\"id\":\"mitsubishi\",\"name\":\"Mitsubishi FX3U\",\"cpu\":\"FX3U\",\"protocol\":\"MC protocol 1E\",\"tags\":{\"start\":\"X0\",\"stopOk\":\"X1\",\"estopOk\":\"X2\",\"guardOk\":\"X3\",\"motor\":\"Y0\",\"horn\":\"Y1\",\"armed\":\"M0\",\"run\":\"M1\"},\"hostEnv\":\"MITSUBISHI_HOST\",\"portEnv\":\"MITSUBISHI_PORT\"},{\"id\":\"delta\",\"name\":\"Delta DVP-SS2\",\"cpu\":\"DVP-SS2\",\"protocol\":\"Modbus TCP\",\"tags\":{\"start\":\"X0\",\"stopOk\":\"X1\",\"estopOk\":\"X2\",\"guardOk\":\"X3\",\"motor\":\"Y0\",\"horn\":\"Y1\",\"armed\":\"M0\",\"run\":\"M1\"},\"hostEnv\":\"DELTA_HOST\",\"portEnv\":\"DELTA_PORT\"},{\"id\":\"codesys\",\"name\":\"CODESYS Control Win\",\"cpu\":\"Control Win V3 x64\",\"protocol\":\"OPC UA\",\"tags\":{\"start\":\"StartPB\",\"stopOk\":\"StopHealthy\",\"estopOk\":\"EStopHealthy\",\"guardOk\":\"GuardHealthy\",\"motor\":\"Motor\",\"horn\":\"Horn\",\"armed\":\"Armed\",\"run\":\"RunRequest\"},\"hostEnv\":\"CODESYS_HOST\",\"portEnv\":\"CODESYS_PORT\"}]\nfor (const c of configs) {\n  const host = env.get(c.hostEnv) || ''\n  c.endpoint = `${host}:${env.get(c.portEnv) || ''}`\n  c.simulated = env.get('HMI_SIMULATOR') === '1'\n  delete c.hostEnv\n  delete c.portEnv\n}\ncontext.set('configs', configs)\ncontext.set('state', undefined)",
+    "finalize": "",
+    "libs": [],
+    "x": 340,
+    "y": 100,
+    "wires": [
+      [
+        "757825bbfb6c704a",
+        "16072b7d3eb238d9"
+      ],
+      [
+        "9368a7d21e018f64"
+      ],
+      [
+        "0d4fc4a78d3706ed"
+      ],
+      [
+        "cc57fc1903e444cf"
+      ]
+    ]
+  },
+  {
+    "id": "f0b7068047f916f4",
+    "type": "ui-group",
+    "name": "Lines",
+    "page": "440e327062944eac",
+    "width": "12",
+    "height": "1",
+    "order": 1,
+    "showTitle": false,
+    "className": "",
+    "visible": "true",
+    "disabled": "false",
+    "groupType": "default"
+  },
+  {
+    "id": "757825bbfb6c704a",
+    "type": "ui-template",
+    "z": "5617c1a6d0f33fa9",
+    "group": "f0b7068047f916f4",
+    "page": "",
+    "ui": "",
+    "name": "lines",
+    "order": 1,
+    "width": "0",
+    "height": "0",
+    "head": "",
+    "format": "<template>\n  <div class=\"hmi\">\n    <div v-if=\"!data\" class=\"hmi-empty\">Waiting for the HMI core…</div>\n    <template v-else>\n      <a v-if=\"top\" class=\"hmi-banner\" :class=\"'p' + top.prio\" href=\"./alarms\">\n        <span class=\"hmi-prio\" :class=\"'p' + top.prio\">{{ top.prio }}</span>\n        <strong>{{ top.name }}: {{ top.text }}</strong>\n        <span class=\"hmi-banner-more\">{{ unacked.length }} unacknowledged</span>\n      </a>\n      <div v-if=\"data.lines.some(l => l.simulated)\" class=\"hmi-sim\">Simulated PLCs. No real machine is connected.</div>\n\n      <div class=\"hmi-cards\" role=\"group\" aria-label=\"Lines\">\n        <button v-for=\"l in data.lines\" :key=\"l.id\" class=\"hmi-card\" :class=\"[l.status.code, { selected: line.id === l.id }]\" :aria-pressed=\"line.id === l.id\" @click=\"selected = l.id\">\n          <span class=\"hmi-card-head\"><span>{{ l.name }}</span><small>{{ l.protocol }}</small></span>\n          <span class=\"hmi-state\">{{ l.status.label }}<small v-if=\"l.status.remaining\"> {{ (l.status.remaining / 1000).toFixed(1) }} s</small></span>\n          <span class=\"hmi-reason\">{{ l.status.reason }}</span>\n          <svg class=\"hmi-belt\" viewBox=\"0 0 220 46\" aria-hidden=\"true\">\n            <g :class=\"{ moving: l.status.code === 'running' }\">\n              <line x1=\"16\" y1=\"16\" x2=\"204\" y2=\"16\" class=\"belt\" /><line x1=\"16\" y1=\"36\" x2=\"204\" y2=\"36\" class=\"belt\" />\n              <g v-for=\"x in [16, 63, 110, 157, 204]\" :key=\"x\" :transform=\"`translate(${x} 26)`\"><g class=\"roller\"><circle r=\"10\" /><line x1=\"-7\" x2=\"7\" /></g></g>\n            </g>\n          </svg>\n          <span class=\"hmi-strip\"><i v-for=\"(s, i) in strip(l)\" :key=\"i\" :class=\"s.code\" :style=\"{ left: s.left + '%', width: s.width + '%' }\"></i></span>\n        </button>\n      </div>\n\n      <section class=\"hmi-detail\" :aria-label=\"line.name\">\n        <header>\n          <div><h2>{{ line.name }}</h2><p>{{ line.cpu }} · {{ line.endpoint }}</p></div>\n          <p class=\"hmi-next\" :class=\"line.status.code\"><strong>{{ line.status.label }}</strong><span>{{ line.status.action || line.status.reason }}</span></p>\n        </header>\n\n        <div class=\"hmi-rung\" :class=\"{ dead: !line.live }\">\n          <span class=\"rail\" :class=\"{ on: line.live }\"></span>\n          <template v-for=\"c in contacts\" :key=\"c.tag\">\n            <span class=\"wire\" :class=\"{ on: c.fed }\"></span>\n            <span class=\"contact\" :class=\"{ on: c.closed, open: c.closed === false, na: !c.address }\">\n              <b>{{ c.label }}</b><em aria-hidden=\"true\"></em><small>{{ c.address || 'not read' }}</small><span>{{ c.text }}</span>\n            </span>\n          </template>\n          <span class=\"wire\" :class=\"{ on: running }\"></span>\n          <span class=\"coils\">\n            <span class=\"coil\" :class=\"{ on: tag('horn') }\"><b>Horn, 3 s</b><small>{{ line.addresses.horn }}</small><span>{{ onOff('horn') }}</span></span>\n            <span class=\"coil\" :class=\"{ on: tag('motor') }\"><b>Motor command</b><small>{{ line.addresses.motor }}</small><span>{{ onOff('motor') }}</span></span>\n          </span>\n        </div>\n\n        <dl class=\"hmi-facts\">\n          <div><dt>Last stop</dt><dd>{{ lastStop }}</dd></div>\n          <div><dt>Starts seen</dt><dd>{{ line.starts }}</dd></div>\n          <div><dt>Trips seen</dt><dd>{{ line.trips }}</dd></div>\n          <div><dt>Observed run time</dt><dd>{{ duration(line.runMs) }}</dd></div>\n          <div><dt>Last sample</dt><dd>{{ line.age === null ? 'none' : (line.age / 1000).toFixed(1) + ' s ago' }}</dd></div>\n        </dl>\n\n        <div class=\"hmi-history\">\n          <h3>Last 10 minutes</h3>\n          <div class=\"hmi-strip tall\"><i v-for=\"(s, i) in strip(line)\" :key=\"i\" :class=\"s.code\" :style=\"{ left: s.left + '%', width: s.width + '%' }\" :title=\"names[s.code]\"></i></div>\n          <ul><li v-for=\"code in used\" :key=\"code\"><i :class=\"code\"></i>{{ names[code] }}</li></ul>\n        </div>\n      </section>\n    </template>\n  </div>\n</template>\n\n<script>\nexport default {\n  data () {\n    return {\n      selected: null,\n      names: { waiting: 'Connecting', offline: 'No data', fault: 'Fault', running: 'Running', starting: 'Starting', blocked: 'Blocked', release: 'Release Start', ready: 'Ready' }\n    }\n  },\n  computed: {\n    data () { return this.msg && this.msg.payload && this.msg.payload.lines ? this.msg.payload : null },\n    line () { return this.data.lines.find(l => l.id === this.selected) || this.data.lines[0] },\n    unacked () { return this.data.alarms.filter(a => !a.acked && !a.shelvedUntil) },\n    top () { return this.unacked[0] },\n    running () { return !!(this.tag('horn') || this.tag('motor')) },\n    contacts () {\n      const label = { stopOk: 'Stop', estopOk: 'E-stop', guardOk: 'Guard', ...this.line.labels }\n      const start = this.tag('start')\n      const list = [{ tag: 'start', label: 'Start or seal-in', address: this.line.addresses.start, closed: this.line.live ? this.running || !!start : undefined, text: !this.line.live ? 'unknown' : this.running ? 'sealed in' : start ? 'pressed' : 'not pressed' }]\n      for (const tag of ['stopOk', 'estopOk', 'guardOk']) {\n        const address = this.line.addresses[tag]\n        const closed = address ? this.tag(tag) : undefined\n        list.push({ tag, label: label[tag], address, closed, text: !address ? 'not in program' : closed === undefined ? 'unknown' : closed ? 'healthy' : 'open' })\n      }\n      let fed = this.line.live\n      for (const c of list) { c.fed = fed; fed = fed && (c.closed || !c.address) }\n      return list\n    },\n    lastStop () {\n      const s = this.line.lastStop\n      if (!s) return 'none seen'\n      const cause = s.first.length ? s.first.join(' and ') + (s.together ? ' (same poll)' : ' first') : 'cause not seen'\n      return `${cause}, ${new Date(s.at).toLocaleTimeString()}`\n    },\n    used () { return [...new Set(this.line.history.map(h => h.code))] }\n  },\n  methods: {\n    tag (name) { return this.line.live && this.line.tags ? this.line.tags[name] : undefined },\n    onOff (name) { const v = this.tag(name); return v === undefined ? 'unknown' : v ? 'on' : 'off' },\n    duration (ms) { const s = Math.floor(ms / 1000); return `${Math.floor(s / 3600)} h ${Math.floor(s / 60) % 60} min ${s % 60} s` },\n    strip (l) {\n      const start = this.data.now - this.data.windowMs\n      return l.history.map((h, i) => {\n        const from = Math.max(h.from, start)\n        const to = i + 1 < l.history.length ? l.history[i + 1].from : this.data.now\n        return { code: h.code, left: (from - start) / this.data.windowMs * 100, width: Math.max(0, (to - from) / this.data.windowMs * 100) }\n      })\n    }\n  }\n}\n</script>\n\n<style>\n.hmi { --ink: #e6e9ec; --dim: #a3abb3; --line: #363c43; --panel: #1f2327; --live: #f4f6f8; --p1: #ff6b61; --p2: #f2b134; --p3: #8ab4d8; color: var(--ink); display: grid; gap: 16px; font-size: 15px; line-height: 1.4; text-align: left; }\n.hmi small { font-size: 13px; }\n.hmi-empty, .hmi-sim { color: var(--dim); }\n.hmi-sim { border-left: 3px solid var(--dim); padding-left: 10px; font-size: 14px; }\n.hmi-banner { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 14px; border: 2px solid; border-radius: 4px; color: var(--ink); text-decoration: none; flex-wrap: wrap; }\n.hmi-banner.p1 { border-color: var(--p1); } .hmi-banner.p2 { border-color: var(--p2); } .hmi-banner.p3 { border-color: var(--p3); }\n.hmi-banner-more { margin-left: auto; color: var(--dim); }\n.hmi-prio { display: inline-grid; place-items: center; width: 26px; height: 26px; font-weight: 700; color: #111; flex: none; }\n.hmi-prio.p1 { background: var(--p1); }\n.hmi-prio.p2 { background: var(--p2); clip-path: polygon(50% 0, 100% 100%, 0 100%); padding-top: 6px; font-size: 13px; }\n.hmi-prio.p3 { background: var(--p3); border-radius: 50%; }\n.hmi-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }\n.hmi-card { display: grid; gap: 6px; align-content: start; padding: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; color: inherit; font: inherit; text-align: left; cursor: pointer; }\n.hmi-card:hover { border-color: #66707a; }\n.hmi-card.selected { outline: 2px solid var(--live); outline-offset: -1px; }\n.hmi :is(button, a):focus-visible { outline: 3px solid #8ab4d8; outline-offset: 2px; }\n.hmi-card-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }\n.hmi-card-head small, .hmi-reason { color: var(--dim); }\n.hmi-state { font-size: 26px; font-weight: 600; line-height: 1.2; }\n.hmi-state small { font-size: 18px; font-variant-numeric: tabular-nums; }\n.hmi-reason { min-height: 1.4em; }\n.hmi :is(.fault, .offline) .hmi-state, .hmi-next:is(.fault, .offline) strong { color: var(--p1); }\n.hmi .blocked .hmi-state, .hmi-next:is(.blocked, .release) strong, .hmi .release .hmi-state { color: var(--p2); }\n.hmi-belt { width: 100%; height: 46px; }\n.hmi-belt .belt { stroke: #66707a; stroke-width: 2; }\n.hmi-belt circle { fill: none; stroke: #66707a; stroke-width: 2; }\n.hmi-belt .roller line { stroke: #66707a; stroke-width: 2; }\n.hmi-belt .moving :is(.belt, circle, line) { stroke: var(--live); }\n.hmi-belt .moving .roller { animation: hmi-roll 1.2s linear infinite; }\n@keyframes hmi-roll { to { transform: rotate(360deg); } }\n@media (prefers-reduced-motion: reduce) { .hmi-belt .moving .roller { animation: none; } }\n.hmi-strip { position: relative; display: block; height: 8px; background: #15181b; overflow: hidden; }\n.hmi-strip.tall { height: 28px; }\n.hmi-strip i { position: absolute; top: 0; bottom: 0; }\n.hmi i.running { background: var(--live); } .hmi i.starting { background: #8ab4d8; } .hmi i.ready { background: #59626b; } .hmi i.blocked { background: var(--p2); } .hmi i.release { background: #a8781c; } .hmi i.fault { background: var(--p1); }\n.hmi i:is(.offline, .waiting) { background: repeating-linear-gradient(135deg, #59626b 0 3px, #15181b 3px 7px); }\n.hmi-detail { display: grid; gap: 20px; padding: 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; min-width: 0; }\n.hmi-detail header { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }\n.hmi-detail h2 { font-size: 20px; font-weight: 600; } .hmi-detail h3 { font-size: 15px; font-weight: 600; margin-bottom: 8px; }\n.hmi-detail header p { color: var(--dim); overflow-wrap: anywhere; }\n.hmi-next { display: grid; max-width: 46ch; } .hmi-next strong { color: var(--ink); font-size: 18px; } .hmi-next span { color: var(--ink); }\n.hmi-rung { display: flex; align-items: center; overflow-x: auto; padding: 6px 0; }\n.hmi-rung .rail { width: 5px; align-self: stretch; background: #59626b; flex: none; }\n.hmi-rung .wire { flex: 1 0 14px; height: 3px; background: #59626b; }\n.hmi-rung .on:is(.rail, .wire) { background: var(--live); }\n.contact, .coil { display: grid; justify-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; text-align: center; color: var(--dim); min-width: 104px; flex: none; }\n.contact b, .coil b { font-weight: 600; color: var(--ink); }\n.contact em { width: 26px; height: 18px; margin: 4px 0; border: solid currentColor; border-width: 0 3px; }\n.contact.on em { background: linear-gradient(currentColor, currentColor) center / 100% 4px no-repeat; }\n.contact.on, .coil.on { border-color: var(--live); color: var(--ink); }\n.contact.open { border-style: dashed; }\n.contact.open:not(:nth-of-type(3)) { border-color: var(--p2); border-width: 2px; } .contact.open:not(:nth-of-type(3)) > span { color: var(--p2); font-weight: 600; }\n.contact.na { opacity: .65; }\n.coils { display: grid; gap: 8px; flex: none; } .coil { border-radius: 24px; padding: 8px 20px; }\n.hmi-rung.dead { opacity: .6; }\n.hmi-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; }\n.hmi-facts dt { color: var(--dim); font-size: 14px; } .hmi-facts dd { font-size: 17px; font-variant-numeric: tabular-nums; }\n.hmi-history ul { display: flex; flex-wrap: wrap; gap: 6px 18px; list-style: none; padding: 8px 0 0; font-size: 14px; color: var(--dim); } .hmi-history li i { display: inline-block; width: 12px; height: 12px; margin-right: 6px; }\n@media (max-width: 760px) {\n  .hmi-rung { display: grid; justify-items: stretch; overflow: visible; } .hmi-rung .rail { width: 100%; height: 5px; } .hmi-rung .wire { width: 3px; height: 14px; justify-self: center; }\n  .coils { grid-template-columns: 1fr 1fr; }\n}\n</style>\n",
+    "storeOutMessages": true,
+    "passthru": false,
+    "resendOnRefresh": true,
+    "templateScope": "local",
+    "className": "",
+    "x": 610,
+    "y": 40,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "fb557f85cc2ac79c",
+    "type": "ui-group",
+    "name": "Alarms",
+    "page": "b590ce8e040f5dfd",
+    "width": "12",
+    "height": "1",
+    "order": 1,
+    "showTitle": false,
+    "className": "",
+    "visible": "true",
+    "disabled": "false",
+    "groupType": "default"
+  },
+  {
+    "id": "16072b7d3eb238d9",
+    "type": "ui-template",
+    "z": "5617c1a6d0f33fa9",
+    "group": "fb557f85cc2ac79c",
+    "page": "",
+    "ui": "",
+    "name": "alarms",
+    "order": 1,
+    "width": "0",
+    "height": "0",
+    "head": "",
+    "format": "<template>\n  <div class=\"hmi alarms\">\n    <div v-if=\"!data\" class=\"hmi-empty\">Waiting for the HMI core…</div>\n    <template v-else>\n      <div class=\"al-bar\">\n        <h2>{{ active.length }} active, {{ unacked.length }} to acknowledge</h2>\n        <button :disabled=\"!unacked.length\" @click=\"act('ackAll')\">Acknowledge all</button>\n      </div>\n      <p v-if=\"!shown.length\" class=\"hmi-empty\">No alarms. Every connected line reports normal conditions.</p>\n      <ul v-else class=\"al-list\">\n        <li v-for=\"a in shown\" :key=\"a.key\" :class=\"{ cleared: a.cleared, unacked: !a.acked }\">\n          <span class=\"hmi-prio\" :class=\"'p' + a.prio\" :aria-label=\"'Priority ' + a.prio\">{{ a.prio }}</span>\n          <div class=\"al-text\"><strong>{{ a.name }}: {{ a.text }}</strong><span>{{ a.help }}</span></div>\n          <div class=\"al-meta\"><span>{{ a.cleared ? 'Cleared' : 'Active' }}, {{ a.acked ? 'acknowledged by ' + a.by : 'not acknowledged' }}</span><time>{{ time(a.raised) }}</time></div>\n          <div class=\"al-actions\">\n            <button :disabled=\"!!a.acked\" @click=\"act('ack', a.key)\">Acknowledge</button>\n            <button v-if=\"a.prio > 1\" @click=\"act('shelve', a.key)\">Shelve 10 min</button>\n          </div>\n        </li>\n      </ul>\n\n      <section v-if=\"shelved.length\">\n        <h3>Shelved</h3>\n        <ul class=\"al-list\">\n          <li v-for=\"a in shelved\" :key=\"a.key\" class=\"cleared\">\n            <span class=\"hmi-prio\" :class=\"'p' + a.prio\">{{ a.prio }}</span>\n            <div class=\"al-text\"><strong>{{ a.name }}: {{ a.text }}</strong><span>{{ a.cleared ? 'Cleared' : 'Still active' }}</span></div>\n            <div class=\"al-meta\"><span>Returns at</span><time>{{ time(a.shelvedUntil) }}</time></div>\n            <div class=\"al-actions\"><button @click=\"act('unshelve', a.key)\">Unshelve</button></div>\n          </li>\n        </ul>\n      </section>\n\n      <section>\n        <h3>Events</h3>\n        <label class=\"al-filter\">Line <select v-model=\"filter\"><option value=\"\">All lines</option><option v-for=\"l in data.lines\" :key=\"l.id\" :value=\"l.id\">{{ l.name }}</option></select></label>\n        <p v-if=\"!events.length\" class=\"hmi-empty\">No events yet.</p>\n        <table v-else>\n          <thead><tr><th>Time</th><th>Line</th><th>Event</th></tr></thead>\n          <tbody><tr v-for=\"(e, i) in events\" :key=\"e.at + '-' + i\"><td>{{ time(e.at) }}</td><td>{{ e.name }}</td><td>{{ e.text }}</td></tr></tbody>\n        </table>\n      </section>\n      <p class=\"hmi-sim\">Acknowledging or shelving changes this list only. It does not reset or control a PLC.</p>\n    </template>\n  </div>\n</template>\n\n<script>\nexport default {\n  data () { return { filter: '' } },\n  computed: {\n    data () { return this.msg && this.msg.payload && this.msg.payload.alarms ? this.msg.payload : null },\n    shown () { return this.data.alarms.filter(a => !a.shelvedUntil) },\n    shelved () { return this.data.alarms.filter(a => a.shelvedUntil) },\n    active () { return this.shown.filter(a => !a.cleared) },\n    unacked () { return this.shown.filter(a => !a.acked) },\n    events () { return this.data.events.filter(e => !this.filter || e.line === this.filter) }\n  },\n  methods: {\n    act (action, key) { this.send({ payload: { action, key } }) },\n    time (ms) {\n      const d = new Date(ms)\n      return (d.toDateString() === new Date().toDateString() ? '' : d.toLocaleDateString() + ' ') + d.toLocaleTimeString()\n    }\n  }\n}\n</script>\n\n<style>\n.hmi { --ink: #e6e9ec; --dim: #a3abb3; --line: #363c43; --panel: #1f2327; --live: #f4f6f8; --p1: #ff6b61; --p2: #f2b134; --p3: #8ab4d8; color: var(--ink); display: grid; gap: 16px; font-size: 15px; line-height: 1.4; text-align: left; }\n.hmi-prio { display: inline-grid; place-items: center; width: 26px; height: 26px; font-weight: 700; color: #111; flex: none; }\n.hmi-prio.p1 { background: var(--p1); }\n.hmi-prio.p2 { background: var(--p2); clip-path: polygon(50% 0, 100% 100%, 0 100%); padding-top: 6px; font-size: 13px; }\n.hmi-prio.p3 { background: var(--p3); border-radius: 50%; }\n.hmi-empty, .hmi-sim { color: var(--dim); } .hmi-sim { font-size: 14px; }\n.alarms h2 { font-size: 20px; font-weight: 600; } .alarms h3 { font-size: 16px; font-weight: 600; margin: 8px 0; }\n.al-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }\n.alarms button, .alarms select { min-height: 44px; padding: 0 16px; border: 1px solid #66707a; border-radius: 4px; background: #2a2f35; color: var(--ink); font: inherit; cursor: pointer; }\n.alarms select { appearance: auto; }\n.alarms button:hover:not(:disabled) { background: #363c43; } .alarms button:disabled { opacity: .45; cursor: default; }\n.alarms :is(button, select):focus-visible { outline: 3px solid #8ab4d8; outline-offset: 2px; }\n.al-list { list-style: none; padding: 0; display: grid; gap: 8px; }\n.al-list li { display: grid; grid-template-columns: 26px minmax(220px, 1fr) minmax(170px, auto) auto; gap: 14px; align-items: center; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; }\n.al-list li.unacked { border-color: var(--ink); } .al-list li.cleared .hmi-prio { opacity: .5; }\n.al-text, .al-meta { display: grid; } .al-text span, .al-meta { color: var(--dim); } .al-meta { font-size: 14px; font-variant-numeric: tabular-nums; }\n.al-actions { display: flex; gap: 8px; flex-wrap: wrap; }\n.al-filter { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 10px; }\n.alarms table { width: 100%; border-collapse: collapse; } .alarms th, .alarms td { text-align: left; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); vertical-align: top; } .alarms th { color: var(--dim); font-weight: 500; } .alarms td:first-child { white-space: nowrap; font-variant-numeric: tabular-nums; }\n@media (max-width: 900px) { .al-list li { grid-template-columns: 26px 1fr; } .al-meta, .al-actions { grid-column: 2; } }\n</style>\n",
+    "storeOutMessages": true,
+    "passthru": false,
+    "resendOnRefresh": true,
+    "templateScope": "local",
+    "className": "",
+    "x": 610,
+    "y": 80,
+    "wires": [
+      [
+        "04dc5b2136328a0d"
+      ]
+    ]
+  },
+  {
+    "id": "04dc5b2136328a0d",
+    "type": "change",
+    "z": "5617c1a6d0f33fa9",
+    "name": "Alarm command",
+    "rules": [
+      {
+        "t": "set",
+        "p": "topic",
+        "pt": "msg",
+        "to": "command",
+        "tot": "str"
+      }
+    ],
+    "x": 340,
+    "y": 180,
+    "wires": [
+      [
+        "ed9f6f25068608ef"
+      ]
+    ]
+  },
+  {
+    "id": "9368a7d21e018f64",
+    "type": "ui-notification",
+    "z": "5617c1a6d0f33fa9",
+    "ui": "d3ef7de562f9a4a3",
+    "position": "bottom center",
+    "colorDefault": false,
+    "color": "#c62828",
+    "displayTime": "8",
+    "showCountdown": true,
+    "outputs": 0,
+    "allowDismiss": true,
+    "dismissText": "Close",
+    "allowConfirm": false,
+    "confirmText": "Confirm",
+    "raw": false,
+    "className": "",
+    "name": "New urgent alarm",
+    "x": 640,
+    "y": 120,
+    "wires": []
+  },
+  {
+    "id": "c074db37756d7fea",
+    "type": "ui-group",
+    "name": "PLC connections",
+    "page": "052bf9edf853bf2a",
+    "width": "12",
+    "height": "1",
+    "order": 1,
+    "showTitle": true,
+    "className": "",
+    "visible": "true",
+    "disabled": "false",
+    "groupType": "default"
+  },
+  {
+    "id": "0d4fc4a78d3706ed",
+    "type": "ui-table",
+    "z": "5617c1a6d0f33fa9",
+    "group": "c074db37756d7fea",
+    "name": "Connections",
+    "label": "",
+    "order": 1,
+    "width": 0,
+    "height": 0,
+    "maxrows": 0,
+    "passthru": false,
+    "autocols": false,
+    "showSearch": false,
+    "deselect": true,
+    "selectionType": "none",
+    "columns": [
+      {
+        "title": "PLC",
+        "key": "plc",
+        "keyType": "key",
+        "type": "text",
+        "width": "",
+        "align": "start"
+      },
+      {
+        "title": "Protocol",
+        "key": "protocol",
+        "keyType": "key",
+        "type": "text",
+        "width": "",
+        "align": "start"
+      },
+      {
+        "title": "Address",
+        "key": "endpoint",
+        "keyType": "key",
+        "type": "text",
+        "width": "",
+        "align": "start"
+      },
+      {
+        "title": "Source",
+        "key": "source",
+        "keyType": "key",
+        "type": "text",
+        "width": "",
+        "align": "start"
+      },
+      {
+        "title": "Data",
+        "key": "state",
+        "keyType": "key",
+        "type": "text",
+        "width": "",
+        "align": "start"
+      },
+      {
+        "title": "Mean interval",
+        "key": "interval",
+        "keyType": "key",
+        "type": "text",
+        "width": "",
+        "align": "start"
+      },
+      {
+        "title": "Last sample",
+        "key": "age",
+        "keyType": "key",
+        "type": "text",
+        "width": "",
+        "align": "start"
+      }
+    ],
+    "mobileBreakpoint": "sm",
+    "mobileBreakpointType": "defaults",
+    "action": "replace",
+    "uniqueKey": "plc",
+    "className": "",
+    "x": 620,
+    "y": 160,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "825000fd00c5f7a3",
+    "type": "ui-group",
+    "name": "Time between valid samples (ms)",
+    "page": "052bf9edf853bf2a",
+    "width": "12",
+    "height": "1",
+    "order": 2,
+    "showTitle": true,
+    "className": "",
+    "visible": "true",
+    "disabled": "false",
+    "groupType": "default"
+  },
+  {
+    "id": "cc57fc1903e444cf",
+    "type": "ui-chart",
+    "z": "5617c1a6d0f33fa9",
+    "group": "825000fd00c5f7a3",
+    "name": "Sample interval",
+    "label": "",
+    "order": 1,
+    "chartType": "line",
+    "category": "topic",
+    "categoryType": "msg",
+    "xAxisLabel": "",
+    "xAxisProperty": "",
+    "xAxisPropertyType": "timestamp",
+    "xAxisType": "time",
+    "xAxisFormat": "",
+    "xAxisFormatType": "HH:mm:ss",
+    "xmin": "",
+    "xmax": "",
+    "yAxisLabel": "ms",
+    "yAxisProperty": "payload",
+    "yAxisPropertyType": "msg",
+    "ymin": "0",
+    "ymax": "",
+    "bins": 10,
+    "action": "append",
+    "stackSeries": false,
+    "pointShape": "false",
+    "pointRadius": 0,
+    "showLegend": true,
+    "removeOlder": "10",
+    "removeOlderUnit": "60",
+    "removeOlderPoints": "",
+    "colors": [
+      "#8ab4d8",
+      "#d9a55b",
+      "#7fb685",
+      "#c58fbf",
+      "#c9c9c9",
+      "#7a8ea3",
+      "#b5745c",
+      "#9aa85c",
+      "#8d83c4"
+    ],
+    "textColor": [
+      "#c4cad0"
+    ],
+    "textColorDefault": false,
+    "gridColor": [
+      "#2b3036"
+    ],
+    "gridColorDefault": false,
+    "width": "12",
+    "height": "6",
+    "className": "",
+    "interpolation": "linear",
+    "x": 630,
+    "y": 200,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "8edfaad3b09de8b4",
+    "type": "http in",
+    "z": "5617c1a6d0f33fa9",
+    "name": "GET /api/lines",
+    "url": "/api/lines",
+    "method": "get",
+    "upload": false,
+    "skipBodyParsing": false,
+    "swaggerDoc": "",
+    "x": 130,
+    "y": 280,
+    "wires": [
+      [
+        "538caa42afab924c"
+      ]
+    ]
+  },
+  {
+    "id": "538caa42afab924c",
+    "type": "function",
+    "z": "5617c1a6d0f33fa9",
+    "name": "Current view",
+    "func": "const data = global.get('hmi')\nmsg.statusCode = data ? 200 : 503\nmsg.payload = data || { error: 'starting' }\nreturn msg",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 340,
+    "y": 280,
+    "wires": [
+      [
+        "631a12754e141ef9"
+      ]
+    ]
+  },
+  {
+    "id": "631a12754e141ef9",
+    "type": "http response",
+    "z": "5617c1a6d0f33fa9",
+    "name": "",
+    "statusCode": "",
+    "headers": {
+      "cache-control": "no-store"
+    },
+    "x": 550,
+    "y": 280,
+    "wires": []
+  },
+  {
+    "id": "07a3a577d1626fde",
+    "type": "tab",
+    "label": "Siemens S7-1200",
+    "disabled": false,
+    "info": "CPU 1212C DC/DC/DC, S7comm, read only.\n\nEnable PUT/GET access in the CPU protection settings. Armed and RunRequest live in an optimized data block, which S7comm cannot read.\n\nLadder: https://github.com/Wayan123/multi-plc-agent/tree/main/examples/siemens/01-digital-interlock",
+    "env": []
+  },
+  {
+    "id": "13d28fed9becbe66",
+    "type": "s7 endpoint",
+    "name": "Siemens S7-1200",
+    "transport": "iso-on-tcp",
+    "address": "${SIEMENS_HOST}",
+    "port": "${SIEMENS_PORT}",
+    "rack": "0",
+    "slot": "1",
+    "localtsaphi": "01",
+    "localtsaplo": "00",
+    "remotetsaphi": "01",
+    "remotetsaplo": "00",
+    "connmode": "rack-slot",
+    "adapter": "",
+    "busaddr": "2",
+    "cycletime": "500",
+    "timeout": "2000",
+    "verbose": "default",
+    "vartable": [
+      {
+        "addr": "I0.0",
+        "name": "start"
+      },
+      {
+        "addr": "I0.1",
+        "name": "stopOk"
+      },
+      {
+        "addr": "I0.2",
+        "name": "estopOk"
+      },
+      {
+        "addr": "I0.3",
+        "name": "guardOk"
+      },
+      {
+        "addr": "Q0.0",
+        "name": "motor"
+      },
+      {
+        "addr": "Q0.1",
+        "name": "horn"
+      }
+    ]
+  },
+  {
+    "id": "612559f6d471eddd",
+    "type": "s7 in",
+    "name": "Read I and Q bits",
+    "endpoint": "13d28fed9becbe66",
+    "mode": "all",
+    "variable": "",
+    "diff": false,
+    "z": "07a3a577d1626fde",
+    "x": 130,
+    "y": 80,
+    "wires": [
+      [
+        "46bab410c4eb1db9"
+      ]
+    ]
+  },
+  {
+    "id": "46bab410c4eb1db9",
+    "type": "function",
+    "z": "07a3a577d1626fde",
+    "name": "To common tags",
+    "func": "const tags = msg.payload\nreturn { topic: 'sample', line: 'siemens', tags }",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 360,
+    "y": 80,
+    "wires": [
+      [
+        "328f121cf812be57"
+      ]
+    ]
+  },
+  {
+    "id": "328f121cf812be57",
+    "type": "link out",
+    "z": "07a3a577d1626fde",
+    "name": "siemens sample",
+    "mode": "link",
+    "links": [
+      "fbaba15f411b99d0"
+    ],
+    "x": 590,
+    "y": 80,
+    "wires": []
+  },
+  {
+    "id": "0bc389e44b989f99",
+    "type": "tab",
+    "label": "Omron CP1H",
+    "disabled": false,
+    "info": "CP1H-X40DT-D, FINS/UDP, read only.\n\nThe CP1H needs an Ethernet option board. This program has a process permissive (1.00) and no E-stop status.\n\nLadder: https://github.com/Wayan123/multi-plc-agent/tree/main/examples/omron/01-cp1h-x40dt-d",
+    "env": []
+  },
+  {
+    "id": "ee38bf7e9531fe0c",
+    "type": "FINS Connection",
+    "name": "Omron CP1H",
+    "host": "${OMRON_HOST}",
+    "port": "${OMRON_PORT}",
+    "MODE": "CS",
+    "MODEType": "CS",
+    "protocol": "",
+    "protocolType": "udp",
+    "ICF": "",
+    "DNA": "",
+    "DA1": "",
+    "DA2": "",
+    "SNA": "",
+    "SA1": "",
+    "SA2": "",
+    "autoConnect": true
+  },
+  {
+    "id": "e0cefaef23a3e1a7",
+    "type": "inject",
+    "name": "Every 0.5 s",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "payload": "",
+    "payloadType": "date",
+    "repeat": "0.5",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 1,
+    "topic": "",
+    "z": "0bc389e44b989f99",
+    "x": 130,
+    "y": 80,
+    "wires": [
+      [
+        "c528d5c0cc78419f"
+      ]
+    ]
+  },
+  {
+    "id": "c528d5c0cc78419f",
+    "type": "FINS Read Multiple",
+    "name": "Read CIO and W bits",
+    "connection": "ee38bf7e9531fe0c",
+    "addressType": "str",
+    "address": "CIO0.00,CIO0.01,CIO1.00,CIO101.00,CIO100.00,W0.01,W0.00",
+    "msgPropertyType": "msg",
+    "msgProperty": "payload",
+    "outputFormatType": "signed",
+    "outputFormat": "",
+    "z": "0bc389e44b989f99",
+    "x": 360,
+    "y": 80,
+    "wires": [
+      [
+        "3a59e17981ed3428"
+      ]
+    ]
+  },
+  {
+    "id": "3a59e17981ed3428",
+    "type": "function",
+    "z": "0bc389e44b989f99",
+    "name": "To common tags",
+    "func": "const names = [\"start\",\"stopOk\",\"guardOk\",\"motor\",\"horn\",\"armed\",\"run\"]\nconst tags = Object.fromEntries(names.map((name, i) => [name, msg.payload[i]]))\nreturn { topic: 'sample', line: 'omron', tags }",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 590,
+    "y": 80,
+    "wires": [
+      [
+        "0d6cc64df6e1b0d0"
+      ]
+    ]
+  },
+  {
+    "id": "0d6cc64df6e1b0d0",
+    "type": "link out",
+    "z": "0bc389e44b989f99",
+    "name": "omron sample",
+    "mode": "link",
+    "links": [
+      "fbaba15f411b99d0"
+    ],
+    "x": 820,
+    "y": 80,
+    "wires": []
+  },
+  {
+    "id": "d450816b99f0e355",
+    "type": "tab",
+    "label": "Mitsubishi FX3U",
+    "disabled": false,
+    "info": "FX3U, MC protocol 1E, read only.\n\nThe FX3U needs an Ethernet module with a TCP port opened for MC protocol, binary code.\n\nLadder: https://github.com/Wayan123/multi-plc-agent/tree/main/examples/mitsubishi/01-digital-interlock",
+    "env": []
+  },
+  {
+    "id": "6bc0f9c4ecb0acbe",
+    "type": "MC Protocol Connection",
+    "name": "Mitsubishi FX3U",
+    "host": "${MITSUBISHI_HOST}",
+    "port": "${MITSUBISHI_PORT}",
+    "protocol": "TCP",
+    "frame": "1E",
+    "plcType": "A",
+    "ascii": false,
+    "PLCStation": "0",
+    "PCStation": "255",
+    "PLCModuleNo": "",
+    "network": "",
+    "octalInputOutput": true,
+    "timeout": 1000
+  },
+  {
+    "id": "b2ab853821c40607",
+    "type": "inject",
+    "name": "Every 0.5 s",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "payload": "",
+    "payloadType": "date",
+    "repeat": "0.5",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 1,
+    "topic": "",
+    "z": "d450816b99f0e355",
+    "x": 130,
+    "y": 80,
+    "wires": [
+      [
+        "7e20ae3ebfba9230"
+      ]
+    ]
+  },
+  {
+    "id": "7e20ae3ebfba9230",
+    "type": "MC Read",
+    "name": "Read X0-X3",
+    "topic": "",
+    "connection": "6bc0f9c4ecb0acbe",
+    "address": "X0,4",
+    "addressType": "str",
+    "outputFormat": "1",
+    "errorHandling": "throw",
+    "outputs": 1,
+    "z": "d450816b99f0e355",
+    "x": 360,
+    "y": 80,
+    "wires": [
+      [
+        "21168d048612813d"
+      ]
+    ]
+  },
+  {
+    "id": "21168d048612813d",
+    "type": "change",
+    "name": "Keep as msg.x",
+    "rules": [
+      {
+        "t": "set",
+        "p": "x",
+        "pt": "msg",
+        "to": "payload",
+        "tot": "msg"
+      }
+    ],
+    "z": "d450816b99f0e355",
+    "x": 590,
+    "y": 80,
+    "wires": [
+      [
+        "e619e6e544ba4e60"
+      ]
+    ]
+  },
+  {
+    "id": "e619e6e544ba4e60",
+    "type": "MC Read",
+    "name": "Read Y0-Y1",
+    "topic": "",
+    "connection": "6bc0f9c4ecb0acbe",
+    "address": "Y0,2",
+    "addressType": "str",
+    "outputFormat": "1",
+    "errorHandling": "throw",
+    "outputs": 1,
+    "z": "d450816b99f0e355",
+    "x": 820,
+    "y": 80,
+    "wires": [
+      [
+        "9918af70f2ee4758"
+      ]
+    ]
+  },
+  {
+    "id": "9918af70f2ee4758",
+    "type": "change",
+    "name": "Keep as msg.y",
+    "rules": [
+      {
+        "t": "set",
+        "p": "y",
+        "pt": "msg",
+        "to": "payload",
+        "tot": "msg"
+      }
+    ],
+    "z": "d450816b99f0e355",
+    "x": 130,
+    "y": 160,
+    "wires": [
+      [
+        "a1ac78cc4f828009"
+      ]
+    ]
+  },
+  {
+    "id": "a1ac78cc4f828009",
+    "type": "MC Read",
+    "name": "Read M0-M1",
+    "topic": "",
+    "connection": "6bc0f9c4ecb0acbe",
+    "address": "M0,2",
+    "addressType": "str",
+    "outputFormat": "1",
+    "errorHandling": "throw",
+    "outputs": 1,
+    "z": "d450816b99f0e355",
+    "x": 360,
+    "y": 160,
+    "wires": [
+      [
+        "70639cb862db7edf"
+      ]
+    ]
+  },
+  {
+    "id": "70639cb862db7edf",
+    "type": "function",
+    "z": "d450816b99f0e355",
+    "name": "To common tags",
+    "func": "const [start, stopOk, estopOk, guardOk] = msg.x || []\nconst [motor, horn] = msg.y || []\nconst [armed, run] = msg.payload || []\nconst tags = { start, stopOk, estopOk, guardOk, motor, horn, armed, run }\nreturn { topic: 'sample', line: 'mitsubishi', tags }",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 590,
+    "y": 160,
+    "wires": [
+      [
+        "d7cc28252632d79f"
+      ]
+    ]
+  },
+  {
+    "id": "256c396022defff3",
+    "type": "catch",
+    "z": "d450816b99f0e355",
+    "name": "Read failed",
+    "scope": [
+      "7e20ae3ebfba9230"
+    ],
+    "uncaught": false,
+    "x": 130,
+    "y": 260,
+    "wires": [
+      [
+        "79eb75c731c9859c"
+      ]
+    ]
+  },
+  {
+    "id": "79eb75c731c9859c",
+    "type": "function",
+    "z": "d450816b99f0e355",
+    "name": "Reconnect if closed",
+    "func": "if (msg.error.message.includes('Not connected')) return { connect: true }",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 360,
+    "y": 260,
+    "wires": [
+      [
+        "7e20ae3ebfba9230"
+      ]
+    ]
+  },
+  {
+    "id": "d7cc28252632d79f",
+    "type": "link out",
+    "z": "d450816b99f0e355",
+    "name": "mitsubishi sample",
+    "mode": "link",
+    "links": [
+      "fbaba15f411b99d0"
+    ],
+    "x": 820,
+    "y": 160,
+    "wires": []
+  },
+  {
+    "id": "2d4e327334f1c0b6",
+    "type": "tab",
+    "label": "Delta DVP-SS2",
+    "disabled": false,
+    "info": "DVP-SS2, Modbus TCP, read only.\n\nThe SS2 has serial ports only. Use a Modbus RTU to TCP gateway, or a DVP model with Ethernet. Unit ID 1.\n\nLadder: https://github.com/Wayan123/multi-plc-agent/tree/main/examples/delta/01-digital-interlock",
+    "env": []
+  },
+  {
+    "id": "f07ca10904fa3309",
+    "type": "modbus-client",
+    "name": "Delta DVP-SS2",
+    "clienttype": "tcp",
+    "bufferCommands": true,
+    "stateLogEnabled": false,
+    "queueLogEnabled": false,
+    "failureLogEnabled": true,
+    "tcpHost": "${DELTA_HOST}",
+    "tcpPort": "${DELTA_PORT}",
+    "tcpType": "DEFAULT",
+    "serialPort": "/dev/ttyUSB",
+    "serialType": "RTU-BUFFERD",
+    "serialBaudrate": "9600",
+    "serialDatabits": "8",
+    "serialStopbits": "1",
+    "serialParity": "none",
+    "serialConnectionDelay": "100",
+    "serialAsciiResponseStartDelimiter": "0x3A",
+    "unit_id": "1",
+    "commandDelay": "1",
+    "clientTimeout": "1000",
+    "reconnectOnTimeout": true,
+    "reconnectTimeout": "2000",
+    "parallelUnitIdsAllowed": true,
+    "showErrors": false,
+    "showWarnings": true,
+    "showLogs": true
+  },
+  {
+    "id": "537ea0ff6b82ed0b",
+    "type": "inject",
+    "name": "Every 0.5 s",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "payload": "",
+    "payloadType": "date",
+    "repeat": "0.5",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 1,
+    "topic": "",
+    "z": "2d4e327334f1c0b6",
+    "x": 130,
+    "y": 80,
+    "wires": [
+      [
+        "04e2b76fbcbde52d"
+      ]
+    ]
+  },
+  {
+    "id": "04e2b76fbcbde52d",
+    "type": "modbus-getter",
+    "name": "Read X0-X3 (0x0400)",
+    "showStatusActivities": false,
+    "showErrors": true,
+    "showWarnings": true,
+    "logIOActivities": false,
+    "unitid": "",
+    "dataType": "Input",
+    "adr": "1024",
+    "quantity": "4",
+    "server": "f07ca10904fa3309",
+    "useIOFile": false,
+    "ioFile": "",
+    "useIOForPayload": false,
+    "emptyMsgOnFail": false,
+    "keepMsgProperties": true,
+    "delayOnStart": false,
+    "enableDeformedMessages": false,
+    "startDelayTime": "",
+    "outputs": 2,
+    "z": "2d4e327334f1c0b6",
+    "x": 360,
+    "y": 80,
+    "wires": [
+      [
+        "2b408fdb2f98bdde"
+      ],
+      []
+    ]
+  },
+  {
+    "id": "2b408fdb2f98bdde",
+    "type": "change",
+    "name": "Keep as msg.x",
+    "rules": [
+      {
+        "t": "set",
+        "p": "x",
+        "pt": "msg",
+        "to": "payload",
+        "tot": "msg"
+      }
+    ],
+    "z": "2d4e327334f1c0b6",
+    "x": 590,
+    "y": 80,
+    "wires": [
+      [
+        "a381cf0e6586ed4c"
+      ]
+    ]
+  },
+  {
+    "id": "a381cf0e6586ed4c",
+    "type": "modbus-getter",
+    "name": "Read Y0-Y1 (0x0500)",
+    "showStatusActivities": false,
+    "showErrors": true,
+    "showWarnings": true,
+    "logIOActivities": false,
+    "unitid": "",
+    "dataType": "Coil",
+    "adr": "1280",
+    "quantity": "2",
+    "server": "f07ca10904fa3309",
+    "useIOFile": false,
+    "ioFile": "",
+    "useIOForPayload": false,
+    "emptyMsgOnFail": false,
+    "keepMsgProperties": true,
+    "delayOnStart": false,
+    "enableDeformedMessages": false,
+    "startDelayTime": "",
+    "outputs": 2,
+    "z": "2d4e327334f1c0b6",
+    "x": 820,
+    "y": 80,
+    "wires": [
+      [
+        "5c0755c45458f1bf"
+      ],
+      []
+    ]
+  },
+  {
+    "id": "5c0755c45458f1bf",
+    "type": "change",
+    "name": "Keep as msg.y",
+    "rules": [
+      {
+        "t": "set",
+        "p": "y",
+        "pt": "msg",
+        "to": "payload",
+        "tot": "msg"
+      }
+    ],
+    "z": "2d4e327334f1c0b6",
+    "x": 130,
+    "y": 160,
+    "wires": [
+      [
+        "650f0836ad7cb9e7"
+      ]
+    ]
+  },
+  {
+    "id": "650f0836ad7cb9e7",
+    "type": "modbus-getter",
+    "name": "Read M0-M1 (0x0800)",
+    "showStatusActivities": false,
+    "showErrors": true,
+    "showWarnings": true,
+    "logIOActivities": false,
+    "unitid": "",
+    "dataType": "Coil",
+    "adr": "2048",
+    "quantity": "2",
+    "server": "f07ca10904fa3309",
+    "useIOFile": false,
+    "ioFile": "",
+    "useIOForPayload": false,
+    "emptyMsgOnFail": false,
+    "keepMsgProperties": true,
+    "delayOnStart": false,
+    "enableDeformedMessages": false,
+    "startDelayTime": "",
+    "outputs": 2,
+    "z": "2d4e327334f1c0b6",
+    "x": 360,
+    "y": 160,
+    "wires": [
+      [
+        "f3b2338bc907fd0b"
+      ],
+      []
+    ]
+  },
+  {
+    "id": "f3b2338bc907fd0b",
+    "type": "function",
+    "z": "2d4e327334f1c0b6",
+    "name": "To common tags",
+    "func": "const [start, stopOk, estopOk, guardOk] = msg.x || []\nconst [motor, horn] = msg.y || []\nconst [armed, run] = msg.payload || []\nconst tags = { start, stopOk, estopOk, guardOk, motor, horn, armed, run }\nreturn { topic: 'sample', line: 'delta', tags }",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 590,
+    "y": 160,
+    "wires": [
+      [
+        "67f327306671fc71"
+      ]
+    ]
+  },
+  {
+    "id": "67f327306671fc71",
+    "type": "link out",
+    "z": "2d4e327334f1c0b6",
+    "name": "delta sample",
+    "mode": "link",
+    "links": [
+      "fbaba15f411b99d0"
+    ],
+    "x": 820,
+    "y": 160,
+    "wires": []
+  },
+  {
+    "id": "9f611b3a63e61325",
+    "type": "tab",
+    "label": "CODESYS Control Win",
+    "disabled": false,
+    "info": "Control Win V3 x64, OPC UA, read only.\n\nAdd a Symbol configuration with read access to these variables. The flow connects without security; configure certificates before using it on a plant network.\n\nLadder: https://github.com/Wayan123/multi-plc-agent/tree/main/examples/codesys/01-digital-interlock",
+    "env": []
+  },
+  {
+    "id": "dfc140125c3b1c2b",
+    "type": "OpcUa-Endpoint",
+    "name": "CODESYS Control Win",
+    "endpoint": "${CODESYS_ENDPOINT}",
+    "secpol": "None",
+    "secmode": "None",
+    "none": true,
+    "login": false,
+    "usercert": false,
+    "usercertificate": "",
+    "userprivatekey": ""
+  },
+  {
+    "id": "5f810b8d676500a2",
+    "type": "inject",
+    "name": "Every 0.5 s",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "payload": "",
+    "payloadType": "date",
+    "repeat": "0.5",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 1,
+    "topic": "",
+    "z": "9f611b3a63e61325",
+    "x": 130,
+    "y": 80,
+    "wires": [
+      [
+        "3cf22906ab9c443b"
+      ]
+    ]
+  },
+  {
+    "id": "3cf22906ab9c443b",
+    "type": "function",
+    "name": "Node IDs",
+    "func": "msg.topic = 'readmultiple'\nmsg.payload = [\n  \"ns=4;s=|var|CODESYS Control Win V3 x64.Application.PLC_PRG.StartPB\",\n  \"ns=4;s=|var|CODESYS Control Win V3 x64.Application.PLC_PRG.StopHealthy\",\n  \"ns=4;s=|var|CODESYS Control Win V3 x64.Application.PLC_PRG.EStopHealthy\",\n  \"ns=4;s=|var|CODESYS Control Win V3 x64.Application.PLC_PRG.GuardHealthy\",\n  \"ns=4;s=|var|CODESYS Control Win V3 x64.Application.PLC_PRG.Motor\",\n  \"ns=4;s=|var|CODESYS Control Win V3 x64.Application.PLC_PRG.Horn\",\n  \"ns=4;s=|var|CODESYS Control Win V3 x64.Application.PLC_PRG.Armed\",\n  \"ns=4;s=|var|CODESYS Control Win V3 x64.Application.PLC_PRG.RunRequest\"\n]\nreturn msg",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "z": "9f611b3a63e61325",
+    "x": 360,
+    "y": 80,
+    "wires": [
+      [
+        "7e1161fdf0512c48"
+      ]
+    ]
+  },
+  {
+    "id": "7e1161fdf0512c48",
+    "type": "OpcUa-Client",
+    "name": "Read PLC_PRG",
+    "endpoint": "dfc140125c3b1c2b",
+    "action": "readmultiple",
+    "deadbandtype": "a",
+    "deadbandvalue": 1,
+    "time": 10,
+    "timeUnit": "s",
+    "certificate": "n",
+    "localfile": "",
+    "localkeyfile": "",
+    "securitymode": "None",
+    "securitypolicy": "None",
+    "useTransport": false,
+    "maxChunkCount": 1,
+    "maxMessageSize": 8192,
+    "receiveBufferSize": 8192,
+    "sendBufferSize": 8192,
+    "setstatusandtime": false,
+    "keepsessionalive": false,
+    "applicationName": "multi-plc-hmi",
+    "applicationUri": "",
+    "outputs": 3,
+    "z": "9f611b3a63e61325",
+    "x": 590,
+    "y": 80,
+    "wires": [
+      [],
+      [],
+      [
+        "cbd2dd555d311eca"
+      ]
+    ]
+  },
+  {
+    "id": "cbd2dd555d311eca",
+    "type": "function",
+    "z": "9f611b3a63e61325",
+    "name": "To common tags",
+    "func": "// Output 3 carries all values of one read. A bad status leaves the tag undefined, so the sample is refused.\nconst names = [\"start\",\"stopOk\",\"estopOk\",\"guardOk\",\"motor\",\"horn\",\"armed\",\"run\"]\nconst values = Array.isArray(msg.payload) ? msg.payload : []\nconst tags = Object.fromEntries(names.map((name, i) => [name, values[i]?.statusCode?.value === 0 ? values[i].value?.value : undefined]))\nreturn { topic: 'sample', line: 'codesys', tags }",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 820,
+    "y": 80,
+    "wires": [
+      [
+        "1c9893eb1e4d5338"
+      ]
+    ]
+  },
+  {
+    "id": "1c9893eb1e4d5338",
+    "type": "link out",
+    "z": "9f611b3a63e61325",
+    "name": "codesys sample",
+    "mode": "link",
+    "links": [
+      "fbaba15f411b99d0"
+    ],
+    "x": 130,
+    "y": 160,
+    "wires": []
+  },
+  {
+    "id": "c758f337b353c0b5",
+    "type": "tab",
+    "label": "Simulator controls",
+    "disabled": false,
+    "info": "Presses buttons on the local PLC simulators. Leave this tab out for real PLCs: node build.mjs --live",
+    "env": []
+  },
+  {
+    "id": "b0fe073e735c2f9f",
+    "type": "ui-page",
+    "name": "Simulator",
+    "ui": "d3ef7de562f9a4a3",
+    "path": "/simulator",
+    "icon": "test-tube",
+    "layout": "grid",
+    "theme": "3cb8201e7ff1e777",
+    "breakpoints": [
+      {
+        "name": "Default",
+        "px": "0",
+        "cols": "3"
+      },
+      {
+        "name": "Tablet",
+        "px": "576",
+        "cols": "6"
+      },
+      {
+        "name": "Small Desktop",
+        "px": "768",
+        "cols": "9"
+      },
+      {
+        "name": "Desktop",
+        "px": "1024",
+        "cols": "12"
+      }
+    ],
+    "order": 4,
+    "className": "",
+    "visible": "true",
+    "disabled": "false"
+  },
+  {
+    "id": "2ee8b9cdf13ece20",
+    "type": "ui-group",
+    "name": "Simulator",
+    "page": "b0fe073e735c2f9f",
+    "width": "12",
+    "height": "1",
+    "order": 1,
+    "showTitle": false,
+    "className": "",
+    "visible": "true",
+    "disabled": "false",
+    "groupType": "default"
+  },
+  {
+    "id": "da33d28e190075ae",
+    "type": "ui-template",
+    "z": "c758f337b353c0b5",
+    "group": "2ee8b9cdf13ece20",
+    "page": "",
+    "ui": "",
+    "name": "simulator",
+    "order": 1,
+    "width": "0",
+    "height": "0",
+    "head": "",
+    "format": "<template>\n  <div class=\"hmi sim\">\n    <p class=\"sim-note\">These switches change the local PLC simulators, not a real PLC. The HMI pages only read.</p>\n    <div v-if=\"!lines.length\" class=\"sim-note\">The simulator is not running. Start it with: npm run demo</div>\n    <div class=\"sim-grid\">\n      <fieldset v-for=\"l in lines\" :key=\"l.id\">\n        <legend>{{ l.name }}</legend>\n        <button class=\"start\" :disabled=\"!l.online\" @click=\"press(l.id)\">Press Start</button>\n        <label v-for=\"s in switches.filter(s => s.key === 'online' || l.tags.includes(s.key))\" :key=\"s.key\">\n          <input type=\"checkbox\" :checked=\"l[s.key]\" @change=\"set(l.id, { [s.key]: $event.target.checked })\"> {{ s.label }}\n        </label>\n      </fieldset>\n    </div>\n  </div>\n</template>\n\n<script>\nexport default {\n  data () {\n    return { switches: [{ key: 'stopOk', label: 'Stop circuit healthy' }, { key: 'estopOk', label: 'E-stop healthy' }, { key: 'guardOk', label: 'Guard or permissive healthy' }, { key: 'online', label: 'Network connected' }] }\n  },\n  computed: { lines () { return this.msg && Array.isArray(this.msg.payload) ? this.msg.payload : [] } },\n  methods: {\n    set (line, change) { this.send({ payload: { line, change } }) },\n    press (line) { this.set(line, { start: true }); setTimeout(() => this.set(line, { start: false }), 700) }\n  }\n}\n</script>\n\n<style>\n.sim { color: #e6e9ec; display: grid; gap: 16px; text-align: left; font-size: 15px; }\n.sim-note { color: #a3abb3; }\n.sim-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }\n.sim fieldset { display: grid; align-content: start; gap: 4px; padding: 12px 14px; border: 1px solid #363c43; border-radius: 4px; background: #1f2327; }\n.sim legend { padding: 0 6px; font-weight: 600; }\n.sim label { display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; }\n.sim input { width: 20px; height: 20px; accent-color: #8ab4d8; }\n.sim .start { min-height: 48px; border: 1px solid #66707a; border-radius: 4px; background: #2a2f35; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }\n.sim .start:hover:not(:disabled) { background: #363c43; } .sim .start:disabled { opacity: .45; }\n.sim :is(button, input):focus-visible { outline: 3px solid #8ab4d8; outline-offset: 2px; }\n</style>\n",
+    "storeOutMessages": true,
+    "passthru": false,
+    "resendOnRefresh": true,
+    "templateScope": "local",
+    "className": "",
+    "x": 160,
+    "y": 80,
+    "wires": [
+      [
+        "fbbd4a95b5064792"
+      ]
+    ]
+  },
+  {
+    "id": "fbbd4a95b5064792",
+    "type": "function",
+    "z": "c758f337b353c0b5",
+    "name": "Build request",
+    "func": "const { line, change } = msg.payload || {}\nif (![\"siemens\",\"omron\",\"mitsubishi\",\"delta\",\"codesys\"].includes(line)) return\nreturn { method: 'POST', url: `http://127.0.0.1:${env.get('HMI_SIM_PORT') || 18080}/lines/${line}`, headers: { 'content-type': 'application/json' }, payload: change }",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 380,
+    "y": 80,
+    "wires": [
+      [
+        "d6362b79d0677da4"
+      ]
+    ]
+  },
+  {
+    "id": "1b8dbbaa87499b9a",
+    "type": "inject",
+    "z": "c758f337b353c0b5",
+    "name": "Every 0.5 s",
+    "props": [],
+    "repeat": "0.5",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 0.5,
+    "topic": "",
+    "x": 160,
+    "y": 140,
+    "wires": [
+      [
+        "0a6149991a9c06c4"
+      ]
+    ]
+  },
+  {
+    "id": "0a6149991a9c06c4",
+    "type": "function",
+    "z": "c758f337b353c0b5",
+    "name": "Read inputs",
+    "func": "return { method: 'GET', url: `http://127.0.0.1:${env.get('HMI_SIM_PORT') || 18080}/lines` }",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 380,
+    "y": 140,
+    "wires": [
+      [
+        "d6362b79d0677da4"
+      ]
+    ]
+  },
+  {
+    "id": "d6362b79d0677da4",
+    "type": "http request",
+    "z": "c758f337b353c0b5",
+    "name": "Simulator (127.0.0.1)",
+    "method": "use",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": true,
+    "headers": [],
+    "x": 610,
+    "y": 100,
+    "wires": [
+      [
+        "93270b23a56ffb38"
+      ]
+    ]
+  },
+  {
+    "id": "93270b23a56ffb38",
+    "type": "function",
+    "z": "c758f337b353c0b5",
+    "name": "Add names",
+    "func": "if (msg.statusCode !== 200) return\nconst names = {\"siemens\":\"Siemens S7-1200\",\"omron\":\"Omron CP1H\",\"mitsubishi\":\"Mitsubishi FX3U\",\"delta\":\"Delta DVP-SS2\",\"codesys\":\"CODESYS Control Win\"}\nreturn { payload: Object.entries(msg.payload).filter(([id]) => names[id]).map(([id, line]) => ({ id, name: names[id], ...line })) }",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 830,
+    "y": 100,
+    "wires": [
+      [
+        "da33d28e190075ae"
+      ]
+    ]
+  }
+]

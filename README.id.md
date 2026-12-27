@@ -12,6 +12,10 @@ Periksa layar HMI lewat Model Context Protocol (MCP), buat kandidat ekspor offli
 
 Format Kinco, Delta DOPSoft dan Mitsubishi GT Designer3 belum didukung. Proyek ini belum dirilis. Simulasi yang berhasil bukan bukti bahwa mesin aman dijalankan.
 
+**Node-RED:** [Satu HMI web untuk lima merek PLC](examples/nodered/multi-plc/README.id.md) (Siemens, Omron, Mitsubishi, Delta, dan CODESYS). Ini contoh terpisah, bukan tool MCP. Contoh ini berjalan dengan simulator PLC yang disertakan dan hanya membaca; belum diuji dengan PLC sungguhan.
+
+[![Dashboard Node-RED dengan lima line PLC simulasi](examples/nodered/multi-plc/lines.png)](examples/nodered/multi-plc/README.id.md)
+
 **Omron + Weintek:** [Pratinjau enam lampu CP2E](docs/operations/weintek-offline.md#cp2e-six-lamp-replay) memakai contoh PLC lokal. Bandingkan arsip pengamatan simulator dengan model ladder tanpa membuka editor. Indikator ini menampilkan simulasi perintah keluaran, bukan umpan balik fisik.
 
 ## Mulai menggunakan MCP

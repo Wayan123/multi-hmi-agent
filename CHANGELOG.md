@@ -5,6 +5,7 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- Add a [Node-RED web HMI](examples/nodered/multi-plc/README.md) that reads five PLC brands at once over S7comm, FINS, MC protocol, Modbus TCP and OPC UA. It shows why a line is stopped, manages alarms and marks lost data. Protocol simulators are included; no real PLC has been tested.
 - Add eight greenhouse displays with synthetic readings and a six-lamp CP2E display for manual PC import. Follow the [English](examples/haiwell/README.md) or [Indonesian](examples/haiwell/README.id.md) walkthrough for save, import and reopen checks.
 - Inspect, configure or explicitly confirm a fixed Haiwell offline PC profile in an attended Windows session. Device selection and saving remain outside the runner.
 - Preview the Haiwell Project selector or run an attended, opt-in Project → New project dialog test outside MCP. The operator dismisses the dialog.
