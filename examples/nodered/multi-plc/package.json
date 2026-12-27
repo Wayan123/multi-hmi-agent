@@ -5,7 +5,7 @@
   "engines": {
     "node": ">=22.9"
   },
-  "description": "Node-RED 5 and Dashboard 2 HMI for five PLC brands, with protocol simulators.",
+  "description": "Node-RED 5 and Dashboard 2 HMI for seven PLCs, with protocol simulators.",
   "scripts": {
     "build": "node build.mjs",
     "demo": "node demo.mjs",

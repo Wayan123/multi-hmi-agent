@@ -1,10 +1,10 @@
-# HMI Node-RED untuk lima merek PLC
+# HMI Node-RED untuk tujuh PLC
 
 [English](README.md) · **Bahasa Indonesia**
 
-Satu dashboard menampilkan lima PLC sekaligus, masing-masing lewat protokol aslinya. Coba dulu di komputer dengan simulator PLC yang disertakan, lalu arahkan ke PLC sungguhan.
+Satu dashboard menampilkan tujuh PLC dari enam merek sekaligus: Siemens, Omron, Mitsubishi, Delta, CODESYS, dan Beckhoff. Coba dulu di komputer dengan simulator PLC yang disertakan, lalu arahkan ke PLC sungguhan.
 
-![Halaman Lines: lima PLC, dengan guard terbuka di jalur izin Mitsubishi](lines.png)
+![Halaman Lines: tujuh PLC, dengan guard terbuka di jalur izin Mitsubishi](lines.png)
 
 *PLC simulasi. Tidak ada mesin sungguhan yang terhubung.*
 
@@ -39,7 +39,7 @@ Alarm, kejadian, dan penghitung tetap tersimpan setelah dimulai ulang. Halamanny
 
 ## PLC
 
-Kelimanya menjalankan ladder yang sama: start dengan horn 3 detik, lalu berhenti karena status Stop, E-stop, atau guard. Alamatnya berasal dari contoh di [multi-plc-agent](https://github.com/Wayan123/multi-plc-agent) dan tercantum di [plcs.json](plcs.json).
+Ketujuhnya menjalankan ladder yang sama: start dengan horn 3 detik, lalu berhenti karena status Stop, E-stop, atau guard. Alamatnya berasal dari contoh di [multi-plc-agent](https://github.com/Wayan123/multi-plc-agent) dan tercantum di [plcs.json](plcs.json).
 
 | PLC | Protokol | Sebelum menghubungkan |
 | --- | --- | --- |
@@ -47,7 +47,9 @@ Kelimanya menjalankan ladder yang sama: start dengan horn 3 detik, lalu berhenti
 | [Omron CP1H](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/omron/01-cp1h-x40dt-d) | FINS/UDP | Tambahkan option board Ethernet. Program ini punya izin proses, tanpa status E-stop |
 | [Mitsubishi FX3U](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/mitsubishi/01-digital-interlock) | MC protocol 1E | Tambahkan modul Ethernet, lalu buka port TCP untuk MC protocol dengan kode biner |
 | [Delta DVP-SS2](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/delta/01-digital-interlock) | Modbus TCP | Pakai gateway Modbus RTU ke TCP, unit ID 1 |
-| [CODESYS Control Win](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/codesys/01-digital-interlock) | OPC UA | [Terbitkan variabel dan izinkan pembacaan](#codesys-control-win) |
+| [CODESYS Control Win](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/codesys/01-digital-interlock) | OPC UA | [Terbitkan variabel](#codesys-control-win), lalu atur [login](#login-terenkripsi) |
+| [Omron NX102](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/sysmac/01-digital-interlock) (Sysmac Studio) | OPC UA | [Terbitkan variabel](#omron-sysmac), lalu atur [login](#login-terenkripsi) |
+| [Beckhoff TwinCAT 3](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/beckhoff/01-digital-interlock) | OPC UA | Pasang TF6100, [terbitkan variabel](#beckhoff-twincat-3), lalu atur [login](#login-terenkripsi) |
 
 ## Menghubungkan PLC sungguhan
 
@@ -66,18 +68,45 @@ Kelimanya menjalankan ladder yang sama: start dengan horn 3 detik, lalu berhenti
 1. Tambahkan **Symbol configuration** dengan dukungan OPC UA ke proyek Anda. Beri akses baca pada delapan variabel yang tercantum di `plcs.json`, lalu build dan download. [publish_symbols.py](codesys/publish_symbols.py) melakukannya pada salinan proyek contoh dan membuat boot application secara offline.
 2. Jika port 4840 sudah dipakai server OPC UA lain, atur `NetworkPort` di bagian `[CmpOPCUAServer]` pada `CODESYSControl.cfg`, lalu isi angka yang sama untuk `CODESYS_PORT` di `.env`.
 
-#### Login terenkripsi
+### Omron Sysmac
 
-CODESYS 3.5.21 secara bawaan menolak klien anonim. Biarkan begitu, dan beri HMI login sendiri:
+Server OPC UA tersedia di CPU NX102, NX502, NX701, dan NJ501. NX1P2 pada contoh tidak memilikinya, jadi pakai ladder-nya di salah satu CPU tersebut.
 
-1. Di **Security Screen** CODESYS, buat sertifikat untuk **OPC UA Server** pada perangkat, lalu mulai ulang runtime. Tanpa sertifikat ini, PLC tidak menerima login apa pun lewat OPC UA.
-2. Di **Users and Groups** pada perangkat, tambahkan user untuk HMI ke grup **Watch** saja. Grup ini bisa membaca, tetapi tidak bisa menulis.
-3. Di `.env`, isi `CODESYS_USER` dan `CODESYS_PASSWORD`. Isi `CODESYS_THUMBPRINT` dengan sidik jari sertifikat dari langkah 1. HMI hanya mengirim kata sandi ke PLC dengan sertifikat ini, dan selalu terenkripsi.
-4. Jalankan `npm start`. HMI menampilkan **The PLC does not trust this HMI yet** karena runtime mengarantina sertifikat `multi-plc-hmi`. Pindahkan sertifikat itu ke daftar tepercaya di Security Screen, lalu mulai ulang runtime.
+1. Jadikan delapan variabel yang tercantum di `plcs.json` sebagai variabel global, lalu atur **Network Publish** ke **Publish Only**.
+2. Di **OPC UA Settings**, aktifkan servernya, lalu download proyeknya. Mulai ulang controller agar sertifikatnya dibuat. Pada CPU dengan dua port EtherNet/IP, sambungkan HMI ke port 1.
 
-Jika sertifikat PLC diganti, HMI berhenti login dan menampilkan **The PLC certificate does not match** sampai sidik jarinya diperbarui. Lindungi `.env` dan folder `.data`, karena isinya kata sandi dan kunci privat HMI. Siapa pun yang bisa memakai editor flow dapat membacanya.
+**Publish Only** tidak mencegah klien OPC UA menulis. Setiap user yang bisa login dapat menulis variabel ini, dan role Omron tidak berlaku untuk variabel global. HMI ini tidak pernah menulis, tetapi rahasiakan login-nya dan batasi siapa yang bisa menjangkau port 4840.
 
-Tanpa `CODESYS_USER`, HMI tersambung secara anonim dan tanpa enkripsi. Pakai cara ini hanya untuk runtime uji yang terpisah.
+### Beckhoff TwinCAT 3
+
+1. Pasang dan aktifkan lisensi **TF6100 OPC UA Server** di controller. Saat pertama dijalankan, Anda diminta membuat administrator.
+2. Tambahkan dua baris ini sebelum masing-masing dari delapan variabel di `MAIN`. Baris kedua membuat variabel hanya bisa dibaca lewat OPC UA:
+
+   ```iecst
+   {attribute 'OPC.UA.DA' := '1'}
+   {attribute 'OPC.UA.DA.Access' := '1'}
+   StartPB : BOOL;
+   ```
+
+3. Aktifkan download **file TMC** di pengaturan proyek PLC, lalu aktifkan konfigurasinya.
+
+HMI mencari namespace `urn:BeckhoffAutomation:Ua:PLC1`, nama bawaan runtime PLC pertama. Jika Anda menggantinya di TwinCAT OPC UA Configurator, ubah `nodePrefix` di `plcs.json`.
+
+### Login terenkripsi
+
+CODESYS, Sysmac, dan TwinCAT secara bawaan menolak klien anonim. Biarkan begitu, dan beri HMI login sendiri:
+
+1. Pastikan PLC punya sertifikat server OPC UA, lalu catat sidik jarinya. Di CODESYS, buat sertifikat untuk **OPC UA Server** di **Security Screen**, lalu mulai ulang runtime. Sysmac Studio menampilkannya di **OPC UA Settings**. TwinCAT membuatnya sendiri di `%ProgramData%\Beckhoff\TF6100-OPC-UA\TcOpcUaServer\PKI\CA\own\certs`.
+2. Tambahkan user khusus untuk HMI:
+   - CODESYS: di grup **Watch**, yang bisa membaca tetapi tidak bisa menulis.
+   - Sysmac: di **Security Settings** server OPC UA.
+   - TwinCAT: di grup **Users** pada OPC UA Configurator, bukan administrator dari penyiapan awal. Jika server memakai akun Windows, buat juga akunnya di sana.
+3. Di `.env`, isi user, kata sandi, dan sidik jari untuk PLC ini, misalnya `CODESYS_USER`, `CODESYS_PASSWORD`, dan `CODESYS_THUMBPRINT`. Awalan lainnya adalah `SYSMAC_` dan `TWINCAT_`. HMI hanya mengirim kata sandi ke PLC dengan sertifikat ini, dan selalu terenkripsi.
+4. Jalankan `npm start`. HMI menampilkan **The PLC does not trust this HMI yet**. Di perangkat lunak PLC, pindahkan sertifikat `multi-plc-hmi` dari daftar yang ditolak atau dikarantina ke daftar tepercaya. Di CODESYS, mulai ulang runtime sesudahnya.
+
+Jika sertifikat PLC diganti, HMI berhenti login dan menampilkan **The PLC certificate does not match** sampai sidik jarinya diperbarui. Jika alamat IP CPU Omron diubah, sertifikatnya juga harus dibuat ulang. Lindungi `.env` dan folder `.data`, karena isinya kata sandi dan kunci privat HMI. Siapa pun yang bisa memakai editor flow dapat membacanya.
+
+Tanpa user, HMI tersambung secara anonim dan tanpa enkripsi. Pakai cara ini hanya untuk runtime uji yang terpisah.
 
 HMI hanya bisa dibuka dari komputer ini. Untuk membukanya di jaringan, isi `HMI_BIND`, `HMI_USER`, dan `HMI_PASSWORD_HASH` di `.env`; tanpa login, HMI menolak dijalankan. Login dikirim lewat HTTP biasa, jadi pasang proxy HTTPS di depannya. Isi `HMI_EDITOR=0` di komputer operator.
 
@@ -85,11 +114,12 @@ Untuk mengubah alamat atau halaman, sunting `plcs.json`, `src/engine.js`, atau `
 
 ## Yang sudah diuji
 
-- `npm test` menjalankan Node-RED dengan flow yang diterbitkan dan membaca kelima protokol lewat node PLC asli. Tes ini memeriksa setiap bit status, urutan start, trip karena guard, dan pemulihan setelah jaringan putus. Tes ini lulus di Windows dengan Node.js 24.15 dan di Linux (WSL) dengan Node.js 22.22.
+- `npm test` menjalankan Node-RED dengan flow yang diterbitkan dan membaca ketujuh PLC lewat node PLC asli. Tes ini memeriksa setiap bit status, urutan start, trip karena guard, dan pemulihan setelah jaringan putus. Tes ini lulus di Windows dengan Node.js 24.15 dan di Linux (WSL) dengan Node.js 22.22.
 - Halaman diperiksa di Chromium pada lebar 1600 px dan 390 px.
 - **CODESYS Control Win V3 x64 3.5.21.0**, 27 Desember 2026, dengan user management aktif: HMI login lewat koneksi terenkripsi sebagai user grup **Watch** dan membaca runtime asli yang menjalankan [contoh 01](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/codesys/01-digital-interlock). Status yang tampil dan kedelapan variabel cocok dengan runtime dalam 14 langkah, termasuk jeda start 3 detik, trip karena guard dan E-stop, serta tidak ada restart saat Start ditahan. Runtime menolak semua penulisan oleh user ini. Kata sandi yang salah, sertifikat PLC yang tidak dikenal, dan HMI yang belum dipercaya masing-masing menampilkan pesannya sendiri. HMI tersambung lagi 6 detik setelah runtime yang dimatikan dihidupkan kembali. Ulangi langkahnya dengan [check-live.mjs](codesys/check-live.mjs).
 - Pada uji itu, sertifikat dibuat dan dipercaya sebagai berkas di folder runtime, dan user ditambahkan lewat skrip. Langkah Security Screen di atas mengikuti dokumentasi CODESYS dan belum dijalankan.
-- **Belum diuji:** hardware PLC, empat merek lain di luar simulator, modul Ethernet, dan gateway. Simulator di `sim/` hanya melayani permintaan baca yang dipakai di sini.
+- **TwinCAT XAE 4026.27**, offline, 27 Desember 2026: salinan [contoh 01](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/beckhoff/01-digital-interlock) dengan dua baris OPC UA itu di-build dengan 0 error dan 0 peringatan. File TMC-nya menerbitkan tepat delapan variabel, semuanya hanya bisa dibaca.
+- **Belum diuji:** hardware PLC, enam PLC lain di luar simulator, server OPC UA milik Sysmac dan TwinCAT, modul Ethernet, dan gateway. Simulator di `sim/` hanya melayani permintaan baca yang dipakai di sini.
 
 ## Batasan
 

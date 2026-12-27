@@ -12,9 +12,9 @@ Inspect HMI screens through the Model Context Protocol (MCP), generate a Haiwell
 
 Kinco, Delta DOPSoft and Mitsubishi GT Designer3 formats are not supported. This is pre-release software. A working simulation is not proof of safe machine behavior.
 
-**Node-RED:** [One web HMI for five PLC brands](examples/nodered/multi-plc/README.md) (Siemens, Omron, Mitsubishi, Delta and CODESYS). It is a separate example, not an MCP tool. It reads only. It was checked against a CODESYS Control Win runtime and the included simulators, not against PLC hardware.
+**Node-RED:** [One web HMI for seven PLCs](examples/nodered/multi-plc/README.md) (Siemens, two Omron families, Mitsubishi, Delta, CODESYS and Beckhoff). It is a separate example, not an MCP tool. It reads only. It was checked against a CODESYS Control Win runtime and the included simulators, not against PLC hardware.
 
-[![Node-RED dashboard with five simulated PLC lines](examples/nodered/multi-plc/lines.png)](examples/nodered/multi-plc/README.md)
+[![Node-RED dashboard with seven simulated PLC lines](examples/nodered/multi-plc/lines.png)](examples/nodered/multi-plc/README.md)
 
 **Omron + Weintek:** [Preview the CP2E six-lamp replay](docs/operations/weintek-offline.md#cp2e-six-lamp-replay) from a local PLC example. Check the archived viewer trace against the ladder model without opening the editor. These indicators display simulated commands, not physical feedback.
 

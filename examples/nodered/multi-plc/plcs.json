@@ -115,6 +115,52 @@
         "run": "RunRequest"
       },
       "setup": "Add a Symbol configuration with read access to these variables. Set a user, password and certificate thumbprint in .env for an encrypted login; without a user the connection is not encrypted."
+    },
+    {
+      "id": "sysmac",
+      "name": "Omron NX102",
+      "cpu": "NX102 (Sysmac Studio)",
+      "protocol": "OPC UA",
+      "hostEnv": "SYSMAC_HOST",
+      "portEnv": "SYSMAC_PORT",
+      "defaultPort": 4840,
+      "simPort": 14841,
+      "example": "examples/sysmac/01-digital-interlock",
+      "nodePrefix": "ns=4;s=",
+      "tags": {
+        "start": "StartPB",
+        "stopOk": "StopHealthy",
+        "estopOk": "EStopHealthy",
+        "guardOk": "GuardHealthy",
+        "motor": "Motor",
+        "horn": "Horn",
+        "armed": "Armed",
+        "run": "RunRequest"
+      },
+      "setup": "The example targets an NX1P2, which has no OPC UA server. Use its ladder on an NX102, NX502, NX701 or NJ501 and make these variables global with Network Publish set to Publish Only. Any OPC UA client that logs in can also write them."
+    },
+    {
+      "id": "twincat",
+      "name": "Beckhoff TwinCAT 3",
+      "cpu": "TwinCAT RT (x64)",
+      "protocol": "OPC UA",
+      "hostEnv": "TWINCAT_HOST",
+      "portEnv": "TWINCAT_PORT",
+      "defaultPort": 4840,
+      "simPort": 14842,
+      "example": "examples/beckhoff/01-digital-interlock",
+      "nodePrefix": "nsu=urn:BeckhoffAutomation:Ua:PLC1;s=MAIN.",
+      "tags": {
+        "start": "StartPB",
+        "stopOk": "StopHealthy",
+        "estopOk": "EStopHealthy",
+        "guardOk": "GuardHealthy",
+        "motor": "Motor",
+        "horn": "Horn",
+        "armed": "Armed",
+        "run": "RunRequest"
+      },
+      "setup": "Install and license TF6100, the TwinCAT OPC UA Server. Put the attributes OPC.UA.DA := 1 and OPC.UA.DA.Access := 1 before each of these variables and enable the download of the TMC file."
     }
   ]
 }

@@ -30,7 +30,7 @@ function explain (error, user) {
   }
   if (/BadCertificateTimeInvalid/.test(text)) return new Problem('A certificate has expired', 'Check the date and the OPC UA certificates of the PLC and this HMI.')
   if (/BadCertificateUntrusted|BadSecurityChecksFailed|BadCertificate/.test(text)) {
-    return new Problem('The PLC does not trust this HMI yet', 'On the PLC, move the certificate of this HMI from quarantine to the trusted certificates and restart the runtime.')
+    return new Problem('The PLC does not trust this HMI yet', 'On the PLC, move the certificate of this HMI to the trusted certificates. If it stays refused, restart the OPC UA server.')
   }
   return error
 }
@@ -104,12 +104,25 @@ async function connect ({ endpoint, user, password, thumbprint = '', pkiFolder }
 /** The HMI's view of a session: { read(nodeIds), close() }. It cannot write. */
 async function openReader (options) {
   const { session, close } = await connect(options)
+  let namespaces
+  try {
+    namespaces = await limit(session.readNamespaceArray(), 'Namespace list')
+  } catch (error) {
+    await close()
+    throw error
+  }
+  // The index of a namespace can change with the PLC configuration, so "nsu=<URI>;" is looked up per connection.
+  const resolve = nodeId => nodeId.replace(/^nsu=([^;]+)/, (_, uri) => {
+    const index = namespaces.indexOf(uri)
+    if (index < 0) throw new Problem('The PLC program is not published', `The OPC UA server has no namespace ${uri}. Check that the PLC program runs and publishes its variables.`)
+    return `ns=${index}`
+  })
   return {
     /** Values in the order of the node IDs; undefined where the PLC did not report a good value. */
     async read (nodeIds) {
-      const values = await limit(session.read(nodeIds.map(nodeId => ({ nodeId, attributeId: AttributeIds.Value }))), 'Read')
+      const values = await limit(session.read(nodeIds.map(nodeId => ({ nodeId: resolve(nodeId), attributeId: AttributeIds.Value }))), 'Read')
       if (values.some(v => HIDDEN.includes(v.statusCode))) {
-        throw new Problem('The PLC does not show all variables', 'Check the symbol configuration and the read rights of this login.')
+        throw new Problem('The PLC does not show all variables', 'Check which variables the PLC program publishes and the read rights of this login.')
       }
       return values.map(v => v.statusCode === StatusCodes.Good ? v.value.value : undefined)
     },

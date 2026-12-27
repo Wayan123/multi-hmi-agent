@@ -165,7 +165,9 @@
       "0d6cc64df6e1b0d0",
       "d7cc28252632d79f",
       "67f327306671fc71",
-      "1c9893eb1e4d5338"
+      "1c9893eb1e4d5338",
+      "27e1c4b36b30d3d9",
+      "a6530901627b16f1"
     ],
     "x": 95,
     "y": 60,
@@ -208,7 +210,7 @@
     "outputs": 4,
     "timeout": 0,
     "noerr": 0,
-    "initialize": "const configs = [{\"id\":\"siemens\",\"name\":\"Siemens S7-1200\",\"cpu\":\"CPU 1212C DC/DC/DC\",\"protocol\":\"S7comm\",\"tags\":{\"start\":\"I0.0\",\"stopOk\":\"I0.1\",\"estopOk\":\"I0.2\",\"guardOk\":\"I0.3\",\"motor\":\"Q0.0\",\"horn\":\"Q0.1\"},\"hostEnv\":\"SIEMENS_HOST\",\"portEnv\":\"SIEMENS_PORT\"},{\"id\":\"omron\",\"name\":\"Omron CP1H\",\"cpu\":\"CP1H-X40DT-D\",\"protocol\":\"FINS/UDP\",\"tags\":{\"start\":\"CIO0.00\",\"stopOk\":\"CIO0.01\",\"guardOk\":\"CIO1.00\",\"motor\":\"CIO101.00\",\"horn\":\"CIO100.00\",\"armed\":\"W0.01\",\"run\":\"W0.00\"},\"labels\":{\"guardOk\":\"Permissive\"},\"hostEnv\":\"OMRON_HOST\",\"portEnv\":\"OMRON_PORT\"},{\"id\":\"mitsubishi\",\"name\":\"Mitsubishi FX3U\",\"cpu\":\"FX3U\",\"protocol\":\"MC protocol 1E\",\"tags\":{\"start\":\"X0\",\"stopOk\":\"X1\",\"estopOk\":\"X2\",\"guardOk\":\"X3\",\"motor\":\"Y0\",\"horn\":\"Y1\",\"armed\":\"M0\",\"run\":\"M1\"},\"hostEnv\":\"MITSUBISHI_HOST\",\"portEnv\":\"MITSUBISHI_PORT\"},{\"id\":\"delta\",\"name\":\"Delta DVP-SS2\",\"cpu\":\"DVP-SS2\",\"protocol\":\"Modbus TCP\",\"tags\":{\"start\":\"X0\",\"stopOk\":\"X1\",\"estopOk\":\"X2\",\"guardOk\":\"X3\",\"motor\":\"Y0\",\"horn\":\"Y1\",\"armed\":\"M0\",\"run\":\"M1\"},\"hostEnv\":\"DELTA_HOST\",\"portEnv\":\"DELTA_PORT\"},{\"id\":\"codesys\",\"name\":\"CODESYS Control Win\",\"cpu\":\"Control Win V3 x64\",\"protocol\":\"OPC UA\",\"tags\":{\"start\":\"StartPB\",\"stopOk\":\"StopHealthy\",\"estopOk\":\"EStopHealthy\",\"guardOk\":\"GuardHealthy\",\"motor\":\"Motor\",\"horn\":\"Horn\",\"armed\":\"Armed\",\"run\":\"RunRequest\"},\"hostEnv\":\"CODESYS_HOST\",\"portEnv\":\"CODESYS_PORT\"}]\nfor (const c of configs) {\n  const host = env.get(c.hostEnv) || ''\n  c.endpoint = `${host}:${env.get(c.portEnv) || ''}`\n  c.simulated = env.get('HMI_SIMULATOR') === '1'\n  delete c.hostEnv\n  delete c.portEnv\n}\ncontext.set('configs', configs)\ncontext.set('state', undefined)",
+    "initialize": "const configs = [{\"id\":\"siemens\",\"name\":\"Siemens S7-1200\",\"cpu\":\"CPU 1212C DC/DC/DC\",\"protocol\":\"S7comm\",\"tags\":{\"start\":\"I0.0\",\"stopOk\":\"I0.1\",\"estopOk\":\"I0.2\",\"guardOk\":\"I0.3\",\"motor\":\"Q0.0\",\"horn\":\"Q0.1\"},\"hostEnv\":\"SIEMENS_HOST\",\"portEnv\":\"SIEMENS_PORT\"},{\"id\":\"omron\",\"name\":\"Omron CP1H\",\"cpu\":\"CP1H-X40DT-D\",\"protocol\":\"FINS/UDP\",\"tags\":{\"start\":\"CIO0.00\",\"stopOk\":\"CIO0.01\",\"guardOk\":\"CIO1.00\",\"motor\":\"CIO101.00\",\"horn\":\"CIO100.00\",\"armed\":\"W0.01\",\"run\":\"W0.00\"},\"labels\":{\"guardOk\":\"Permissive\"},\"hostEnv\":\"OMRON_HOST\",\"portEnv\":\"OMRON_PORT\"},{\"id\":\"mitsubishi\",\"name\":\"Mitsubishi FX3U\",\"cpu\":\"FX3U\",\"protocol\":\"MC protocol 1E\",\"tags\":{\"start\":\"X0\",\"stopOk\":\"X1\",\"estopOk\":\"X2\",\"guardOk\":\"X3\",\"motor\":\"Y0\",\"horn\":\"Y1\",\"armed\":\"M0\",\"run\":\"M1\"},\"hostEnv\":\"MITSUBISHI_HOST\",\"portEnv\":\"MITSUBISHI_PORT\"},{\"id\":\"delta\",\"name\":\"Delta DVP-SS2\",\"cpu\":\"DVP-SS2\",\"protocol\":\"Modbus TCP\",\"tags\":{\"start\":\"X0\",\"stopOk\":\"X1\",\"estopOk\":\"X2\",\"guardOk\":\"X3\",\"motor\":\"Y0\",\"horn\":\"Y1\",\"armed\":\"M0\",\"run\":\"M1\"},\"hostEnv\":\"DELTA_HOST\",\"portEnv\":\"DELTA_PORT\"},{\"id\":\"codesys\",\"name\":\"CODESYS Control Win\",\"cpu\":\"Control Win V3 x64\",\"protocol\":\"OPC UA\",\"tags\":{\"start\":\"StartPB\",\"stopOk\":\"StopHealthy\",\"estopOk\":\"EStopHealthy\",\"guardOk\":\"GuardHealthy\",\"motor\":\"Motor\",\"horn\":\"Horn\",\"armed\":\"Armed\",\"run\":\"RunRequest\"},\"hostEnv\":\"CODESYS_HOST\",\"portEnv\":\"CODESYS_PORT\"},{\"id\":\"sysmac\",\"name\":\"Omron NX102\",\"cpu\":\"NX102 (Sysmac Studio)\",\"protocol\":\"OPC UA\",\"tags\":{\"start\":\"StartPB\",\"stopOk\":\"StopHealthy\",\"estopOk\":\"EStopHealthy\",\"guardOk\":\"GuardHealthy\",\"motor\":\"Motor\",\"horn\":\"Horn\",\"armed\":\"Armed\",\"run\":\"RunRequest\"},\"hostEnv\":\"SYSMAC_HOST\",\"portEnv\":\"SYSMAC_PORT\"},{\"id\":\"twincat\",\"name\":\"Beckhoff TwinCAT 3\",\"cpu\":\"TwinCAT RT (x64)\",\"protocol\":\"OPC UA\",\"tags\":{\"start\":\"StartPB\",\"stopOk\":\"StopHealthy\",\"estopOk\":\"EStopHealthy\",\"guardOk\":\"GuardHealthy\",\"motor\":\"Motor\",\"horn\":\"Horn\",\"armed\":\"Armed\",\"run\":\"RunRequest\"},\"hostEnv\":\"TWINCAT_HOST\",\"portEnv\":\"TWINCAT_PORT\"}]\nfor (const c of configs) {\n  const host = env.get(c.hostEnv) || ''\n  c.endpoint = `${host}:${env.get(c.portEnv) || ''}`\n  c.simulated = env.get('HMI_SIMULATOR') === '1'\n  delete c.hostEnv\n  delete c.portEnv\n}\ncontext.set('configs', configs)\ncontext.set('state', undefined)",
     "finalize": "",
     "libs": [],
     "x": 340,
@@ -1257,7 +1259,7 @@
   {
     "id": "5f810b8d676500a2",
     "type": "opcua read",
-    "name": "Read PLC_PRG",
+    "name": "Read variables",
     "server": "codesys",
     "interval": 0.5,
     "items": [
@@ -1361,6 +1363,234 @@
     "wires": []
   },
   {
+    "id": "00b4a625b1c7de99",
+    "type": "tab",
+    "label": "Omron NX102",
+    "disabled": false,
+    "info": "NX102 (Sysmac Studio), OPC UA, read only.\n\nThe example targets an NX1P2, which has no OPC UA server. Use its ladder on an NX102, NX502, NX701 or NJ501 and make these variables global with Network Publish set to Publish Only. Any OPC UA client that logs in can also write them.\n\nLadder: https://github.com/Wayan123/multi-plc-agent/tree/main/examples/sysmac/01-digital-interlock",
+    "env": []
+  },
+  {
+    "id": "637822120d184991",
+    "type": "opcua read",
+    "name": "Read variables",
+    "server": "sysmac",
+    "interval": 0.5,
+    "items": [
+      {
+        "tag": "start",
+        "nodeId": "ns=4;s=StartPB"
+      },
+      {
+        "tag": "stopOk",
+        "nodeId": "ns=4;s=StopHealthy"
+      },
+      {
+        "tag": "estopOk",
+        "nodeId": "ns=4;s=EStopHealthy"
+      },
+      {
+        "tag": "guardOk",
+        "nodeId": "ns=4;s=GuardHealthy"
+      },
+      {
+        "tag": "motor",
+        "nodeId": "ns=4;s=Motor"
+      },
+      {
+        "tag": "horn",
+        "nodeId": "ns=4;s=Horn"
+      },
+      {
+        "tag": "armed",
+        "nodeId": "ns=4;s=Armed"
+      },
+      {
+        "tag": "run",
+        "nodeId": "ns=4;s=RunRequest"
+      }
+    ],
+    "outputs": 2,
+    "z": "00b4a625b1c7de99",
+    "x": 130,
+    "y": 80,
+    "wires": [
+      [
+        "ed08d635321059c4"
+      ],
+      [
+        "f3ac5f3d238c08cc"
+      ]
+    ]
+  },
+  {
+    "id": "ed08d635321059c4",
+    "type": "function",
+    "z": "00b4a625b1c7de99",
+    "name": "To common tags",
+    "func": "const tags = msg.payload\nreturn { topic: 'sample', line: 'sysmac', tags }",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 360,
+    "y": 80,
+    "wires": [
+      [
+        "27e1c4b36b30d3d9"
+      ]
+    ]
+  },
+  {
+    "id": "f3ac5f3d238c08cc",
+    "type": "function",
+    "z": "00b4a625b1c7de99",
+    "name": "Problem to HMI",
+    "func": "return { topic: 'problem', line: 'sysmac', problem: msg.payload }",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 360,
+    "y": 160,
+    "wires": [
+      [
+        "27e1c4b36b30d3d9"
+      ]
+    ]
+  },
+  {
+    "id": "27e1c4b36b30d3d9",
+    "type": "link out",
+    "z": "00b4a625b1c7de99",
+    "name": "sysmac sample",
+    "mode": "link",
+    "links": [
+      "fbaba15f411b99d0"
+    ],
+    "x": 590,
+    "y": 80,
+    "wires": []
+  },
+  {
+    "id": "c6f2c96e27ba0cb2",
+    "type": "tab",
+    "label": "Beckhoff TwinCAT 3",
+    "disabled": false,
+    "info": "TwinCAT RT (x64), OPC UA, read only.\n\nInstall and license TF6100, the TwinCAT OPC UA Server. Put the attributes OPC.UA.DA := 1 and OPC.UA.DA.Access := 1 before each of these variables and enable the download of the TMC file.\n\nLadder: https://github.com/Wayan123/multi-plc-agent/tree/main/examples/beckhoff/01-digital-interlock",
+    "env": []
+  },
+  {
+    "id": "b755ab9904a0c1d3",
+    "type": "opcua read",
+    "name": "Read variables",
+    "server": "twincat",
+    "interval": 0.5,
+    "items": [
+      {
+        "tag": "start",
+        "nodeId": "nsu=urn:BeckhoffAutomation:Ua:PLC1;s=MAIN.StartPB"
+      },
+      {
+        "tag": "stopOk",
+        "nodeId": "nsu=urn:BeckhoffAutomation:Ua:PLC1;s=MAIN.StopHealthy"
+      },
+      {
+        "tag": "estopOk",
+        "nodeId": "nsu=urn:BeckhoffAutomation:Ua:PLC1;s=MAIN.EStopHealthy"
+      },
+      {
+        "tag": "guardOk",
+        "nodeId": "nsu=urn:BeckhoffAutomation:Ua:PLC1;s=MAIN.GuardHealthy"
+      },
+      {
+        "tag": "motor",
+        "nodeId": "nsu=urn:BeckhoffAutomation:Ua:PLC1;s=MAIN.Motor"
+      },
+      {
+        "tag": "horn",
+        "nodeId": "nsu=urn:BeckhoffAutomation:Ua:PLC1;s=MAIN.Horn"
+      },
+      {
+        "tag": "armed",
+        "nodeId": "nsu=urn:BeckhoffAutomation:Ua:PLC1;s=MAIN.Armed"
+      },
+      {
+        "tag": "run",
+        "nodeId": "nsu=urn:BeckhoffAutomation:Ua:PLC1;s=MAIN.RunRequest"
+      }
+    ],
+    "outputs": 2,
+    "z": "c6f2c96e27ba0cb2",
+    "x": 130,
+    "y": 80,
+    "wires": [
+      [
+        "441a221d02db2eed"
+      ],
+      [
+        "120df92b1f2040b7"
+      ]
+    ]
+  },
+  {
+    "id": "441a221d02db2eed",
+    "type": "function",
+    "z": "c6f2c96e27ba0cb2",
+    "name": "To common tags",
+    "func": "const tags = msg.payload\nreturn { topic: 'sample', line: 'twincat', tags }",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 360,
+    "y": 80,
+    "wires": [
+      [
+        "a6530901627b16f1"
+      ]
+    ]
+  },
+  {
+    "id": "120df92b1f2040b7",
+    "type": "function",
+    "z": "c6f2c96e27ba0cb2",
+    "name": "Problem to HMI",
+    "func": "return { topic: 'problem', line: 'twincat', problem: msg.payload }",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 360,
+    "y": 160,
+    "wires": [
+      [
+        "a6530901627b16f1"
+      ]
+    ]
+  },
+  {
+    "id": "a6530901627b16f1",
+    "type": "link out",
+    "z": "c6f2c96e27ba0cb2",
+    "name": "twincat sample",
+    "mode": "link",
+    "links": [
+      "fbaba15f411b99d0"
+    ],
+    "x": 590,
+    "y": 80,
+    "wires": []
+  },
+  {
     "id": "c758f337b353c0b5",
     "type": "tab",
     "label": "Simulator controls",
@@ -1449,7 +1679,7 @@
     "type": "function",
     "z": "c758f337b353c0b5",
     "name": "Build request",
-    "func": "const { line, change } = msg.payload || {}\nif (![\"siemens\",\"omron\",\"mitsubishi\",\"delta\",\"codesys\"].includes(line)) return\nreturn { method: 'POST', url: `http://127.0.0.1:${env.get('HMI_SIM_PORT') || 18080}/lines/${line}`, headers: { 'content-type': 'application/json' }, payload: change }",
+    "func": "const { line, change } = msg.payload || {}\nif (![\"siemens\",\"omron\",\"mitsubishi\",\"delta\",\"codesys\",\"sysmac\",\"twincat\"].includes(line)) return\nreturn { method: 'POST', url: `http://127.0.0.1:${env.get('HMI_SIM_PORT') || 18080}/lines/${line}`, headers: { 'content-type': 'application/json' }, payload: change }",
     "outputs": 1,
     "timeout": 0,
     "noerr": 0,
@@ -1532,7 +1762,7 @@
     "type": "function",
     "z": "c758f337b353c0b5",
     "name": "Add names",
-    "func": "if (msg.statusCode !== 200) return\nconst names = {\"siemens\":\"Siemens S7-1200\",\"omron\":\"Omron CP1H\",\"mitsubishi\":\"Mitsubishi FX3U\",\"delta\":\"Delta DVP-SS2\",\"codesys\":\"CODESYS Control Win\"}\nreturn { payload: Object.entries(msg.payload).filter(([id]) => names[id]).map(([id, line]) => ({ id, name: names[id], ...line })) }",
+    "func": "if (msg.statusCode !== 200) return\nconst names = {\"siemens\":\"Siemens S7-1200\",\"omron\":\"Omron CP1H\",\"mitsubishi\":\"Mitsubishi FX3U\",\"delta\":\"Delta DVP-SS2\",\"codesys\":\"CODESYS Control Win\",\"sysmac\":\"Omron NX102\",\"twincat\":\"Beckhoff TwinCAT 3\"}\nreturn { payload: Object.entries(msg.payload).filter(([id]) => names[id]).map(([id, line]) => ({ id, name: names[id], ...line })) }",
     "outputs": 1,
     "timeout": 0,
     "noerr": 0,

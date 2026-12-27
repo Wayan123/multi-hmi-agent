@@ -39,7 +39,7 @@ module.exports = function (RED) {
         try {
           session = await openReader({
             ...server,
-            pkiFolder: path.join(RED.settings.userDir, 'opcua-client-pki')
+            pkiFolder: path.join(RED.settings.userDir, 'opcua-client-pki', config.server) // one certificate per PLC
           })
           node.status({ fill: 'green', shape: 'dot', text: server.user ? `encrypted, ${server.user}` : 'anonymous, not encrypted' })
           if (reported) node.log('Connected')

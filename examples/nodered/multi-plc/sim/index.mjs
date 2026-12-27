@@ -12,7 +12,7 @@ import { serveS7 } from './s7.mjs'
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const { plcs } = JSON.parse(readFileSync(path.join(ROOT, 'plcs.json'), 'utf8'))
-const SERVE = { siemens: serveS7, omron: serveFins, mitsubishi: serveMc1e, delta: serveModbus, codesys: serveOpcua }
+const SERVE = { siemens: serveS7, omron: serveFins, mitsubishi: serveMc1e, delta: serveModbus, codesys: serveOpcua, sysmac: serveOpcua, twincat: serveOpcua }
 const INPUTS = ['start', 'stopOk', 'estopOk', 'guardOk']
 const SCAN_MS = 20
 
