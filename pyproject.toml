@@ -1,7 +1,7 @@
 [project]
 name = "multi-hmi-agent"
 dynamic = ["version"]
-description = "MCP tools for offline HMI engineering: inspect Haiwell and Omron screens, and build and simulate Weintek projects."
+description = "MCP tools for HMI engineering: inspect Haiwell and Omron screens, build Weintek projects, and make read-only Node-RED pages for PLC signals."
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.10"

@@ -2,7 +2,7 @@
 
 [English](README.md) · [Roadmap](ROADMAP.md) · [Kontribusi](CONTRIBUTING.id.md) · [Keamanan](SECURITY.md)
 
-Periksa layar HMI lewat Model Context Protocol (MCP), buat kandidat ekspor offline Haiwell atau bangun proyek latihan Weintek di Windows. Server bawaan tidak bisa mengendalikan editor. Tidak ada server yang terhubung ke PLC atau HMI fisik.
+Tampilkan nilai PLC di halaman web yang hanya membaca, periksa layar HMI lewat Model Context Protocol (MCP), buat kandidat ekspor offline Haiwell atau bangun proyek latihan Weintek di Windows. Server MCP bawaan tidak bisa mengendalikan editor. Tidak ada server MCP yang terhubung ke PLC atau HMI fisik.
 
 | Editor | Fungsi offline | Batas |
 | --- | --- | --- |
@@ -10,9 +10,16 @@ Periksa layar HMI lewat Model Context Protocol (MCP), buat kandidat ekspor offli
 | Haiwell SCADA | [Impor delapan layar rumah kaca atau enam lampu CP2E](examples/haiwell/README.id.md), periksa tata letak dan [buat ekspor CP2E](#haiwell-cp2e) | Operator melaporkan impor manual berhasil. Belum ada impor otomatis, simulasi terverifikasi atau data langsung. |
 | Omron NB-Designer | Membaca layar `.nbp` / `.whe` dan memeriksa tata letak | [Paket sumber](docs/operations/omron-nb-offline.md), bukan proyek NB yang sudah dikompilasi |
 
-Format Kinco, Delta DOPSoft dan Mitsubishi GT Designer3 belum didukung. Proyek ini belum dirilis. Simulasi yang berhasil bukan bukti bahwa mesin aman dijalankan.
+Format Kinco, Delta DOPSoft dan Mitsubishi GT Designer3 belum didukung. Ini rilis awal (0.x), jadi tool dan opsinya masih bisa berubah. Simulasi yang berhasil bukan bukti bahwa mesin aman dijalankan.
 
 **Node-RED:** [Satu HMI web untuk tujuh PLC](examples/nodered/multi-plc/README.id.md) (Siemens, dua keluarga Omron, Mitsubishi, Delta, CODESYS, dan Beckhoff). HMI ini hanya membaca. Anda juga bisa [menampilkan sinyal Anda sendiri](examples/nodered/multi-plc/README.id.md#menampilkan-sinyal-anda-sendiri) dari daftar CSV, lewat perintah atau tool MCP `nodered_build_flows`. Sudah diperiksa dengan runtime CODESYS Control Win, usermode runtime TwinCAT, dan simulator yang disertakan, belum dengan hardware PLC.
+
+Untuk mencobanya tanpa PLC, pasang Node.js 22.9 atau lebih baru dan jalankan ini di `examples/nodered/multi-plc`. Lalu buka <http://127.0.0.1:1880/dashboard/lines>.
+
+```sh
+npm ci --ignore-scripts
+npm run demo
+```
 
 [![Dashboard Node-RED dengan tujuh line PLC simulasi](examples/nodered/multi-plc/lines.png)](examples/nodered/multi-plc/README.id.md)
 
@@ -28,7 +35,7 @@ Gunakan Python 3.10+ dari direktori utama proyek. Daftarkan **satu** perintah pe
 | Membuat halaman Node-RED dari daftar sinyal | `python -m hmi_agent --nodered-output <folder yang sudah ada>` | `nodered_build_flows` dengan `{"lists": {"delta": "signals.csv"}}` |
 | Pratinjau proyek latihan | `python -m hmi_agent.weintek_writer --process` | `weintek_preview_process` dengan `{}` |
 
-Server menggunakan MCP `2025-06-18` melalui stdio dan menunggu masukan JSON-RPC, bukan koneksi peramban. `python -m pip install .` menyediakan perintah `multi-hmi-agent`, `haiwell-export` dan `weintek-writer`. Pilih `.[render]` untuk PNG dan ekspor Haiwell (Python 3.11+ dan Pillow 13+) atau `.[weintek]` untuk otomasi Windows. Perangkat lunak vendor tidak disertakan.
+Server menggunakan MCP `2025-06-18` melalui stdio dan menunggu masukan JSON-RPC, bukan koneksi peramban. `python -m pip install .` menyediakan perintah `multi-hmi-agent`, `haiwell-export` dan `weintek-writer`. Di Ubuntu 22.04, pasang di lingkungan virtual: `pip` 22.0.2 bawaan sistem malah memasang paket kosong bernama `UNKNOWN`. Pilih `.[render]` untuk PNG dan ekspor Haiwell (Python 3.11+ dan Pillow 13+) atau `.[weintek]` untuk otomasi Windows. Perangkat lunak vendor tidak disertakan.
 
 Server pembaca juga menyediakan `hmi_read_project`, `hmi_check_layout` dan tiga tool Weintek untuk rencana enam lampu, pemeriksaan lampu dan jejak simulasi. Tool tersebut tidak membongkar berkas biner Weintek. Tanpa `--nodered-output`, `nodered_build_flows` hanya memeriksa daftar. Tool ini membutuhkan Node.js 22.9 atau lebih baru dan salinan repositori ini.
 
