@@ -1,0 +1,32 @@
+{
+  "name": "multi-plc-hmi",
+  "private": true,
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22.9"
+  },
+  "description": "Node-RED 5 and Dashboard 2 HMI for five PLC brands, with protocol simulators.",
+  "scripts": {
+    "build": "node build.mjs",
+    "demo": "node demo.mjs",
+    "start": "node --env-file-if-exists=.env node_modules/node-red/red.js --settings settings.cjs",
+    "test": "node --test test/engine.test.cjs test/hmi.test.mjs"
+  },
+  "dependencies": {
+    "@flowfuse/node-red-dashboard": "1.41.0",
+    "node-red": "5.0.12",
+    "node-red-contrib-mcprotocol": "1.2.1",
+    "node-red-contrib-modbus": "5.62.1",
+    "node-red-contrib-omron-fins": "0.5.0",
+    "node-red-contrib-opcua": "0.2.355",
+    "node-red-contrib-s7": "3.1.4"
+  },
+  "overrides": {
+    "node-red-contrib-opcua": {
+      "flatted": "3.4.2",
+      "node-opcua": "2.198.5",
+      "node-opcua-crypto": "6.9.0",
+      "node-opcua-file-transfer": "2.198.5"
+    }
+  }
+}

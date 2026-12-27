@@ -1,0 +1,120 @@
+{
+  "source": {
+    "repository": "https://github.com/Wayan123/multi-plc-agent",
+    "commit": "33fb92852f0e5fcdcc276a788d478571d2359248",
+    "note": "Addresses come from the read-only signals.csv or program source of each example. A signal is left out when the protocol cannot read it."
+  },
+  "plcs": [
+    {
+      "id": "siemens",
+      "name": "Siemens S7-1200",
+      "cpu": "CPU 1212C DC/DC/DC",
+      "protocol": "S7comm",
+      "hostEnv": "SIEMENS_HOST",
+      "portEnv": "SIEMENS_PORT",
+      "defaultPort": 102,
+      "simPort": 10102,
+      "example": "examples/siemens/01-digital-interlock",
+      "tags": {
+        "start": "I0.0",
+        "stopOk": "I0.1",
+        "estopOk": "I0.2",
+        "guardOk": "I0.3",
+        "motor": "Q0.0",
+        "horn": "Q0.1"
+      },
+      "setup": "Enable PUT/GET access in the CPU protection settings. Armed and RunRequest live in an optimized data block, which S7comm cannot read."
+    },
+    {
+      "id": "omron",
+      "name": "Omron CP1H",
+      "cpu": "CP1H-X40DT-D",
+      "protocol": "FINS/UDP",
+      "hostEnv": "OMRON_HOST",
+      "portEnv": "OMRON_PORT",
+      "defaultPort": 9600,
+      "simPort": 19600,
+      "example": "examples/omron/01-cp1h-x40dt-d",
+      "tags": {
+        "start": "CIO0.00",
+        "stopOk": "CIO0.01",
+        "guardOk": "CIO1.00",
+        "motor": "CIO101.00",
+        "horn": "CIO100.00",
+        "armed": "W0.01",
+        "run": "W0.00"
+      },
+      "setup": "The CP1H needs an Ethernet option board. This program has a process permissive (1.00) and no E-stop status.",
+      "labels": {
+        "guardOk": "Permissive"
+      }
+    },
+    {
+      "id": "mitsubishi",
+      "name": "Mitsubishi FX3U",
+      "cpu": "FX3U",
+      "protocol": "MC protocol 1E",
+      "hostEnv": "MITSUBISHI_HOST",
+      "portEnv": "MITSUBISHI_PORT",
+      "defaultPort": 5001,
+      "simPort": 15001,
+      "example": "examples/mitsubishi/01-digital-interlock",
+      "tags": {
+        "start": "X0",
+        "stopOk": "X1",
+        "estopOk": "X2",
+        "guardOk": "X3",
+        "motor": "Y0",
+        "horn": "Y1",
+        "armed": "M0",
+        "run": "M1"
+      },
+      "setup": "The FX3U needs an Ethernet module with a TCP port opened for MC protocol, binary code."
+    },
+    {
+      "id": "delta",
+      "name": "Delta DVP-SS2",
+      "cpu": "DVP-SS2",
+      "protocol": "Modbus TCP",
+      "hostEnv": "DELTA_HOST",
+      "portEnv": "DELTA_PORT",
+      "defaultPort": 502,
+      "simPort": 15020,
+      "example": "examples/delta/01-digital-interlock",
+      "tags": {
+        "start": "X0",
+        "stopOk": "X1",
+        "estopOk": "X2",
+        "guardOk": "X3",
+        "motor": "Y0",
+        "horn": "Y1",
+        "armed": "M0",
+        "run": "M1"
+      },
+      "setup": "The SS2 has serial ports only. Use a Modbus RTU to TCP gateway, or a DVP model with Ethernet. Unit ID 1."
+    },
+    {
+      "id": "codesys",
+      "name": "CODESYS Control Win",
+      "cpu": "Control Win V3 x64",
+      "protocol": "OPC UA",
+      "hostEnv": "CODESYS_HOST",
+      "portEnv": "CODESYS_PORT",
+      "defaultPort": 4840,
+      "simPort": 14840,
+      "example": "examples/codesys/01-digital-interlock",
+      "nodePrefix": "ns=4;s=|var|CODESYS Control Win V3 x64.Application.PLC_PRG.",
+      "tags": {
+        "start": "StartPB",
+        "stopOk": "StopHealthy",
+        "estopOk": "EStopHealthy",
+        "guardOk": "GuardHealthy",
+        "motor": "Motor",
+        "horn": "Horn",
+        "armed": "Armed",
+        "run": "RunRequest"
+      },
+      "setup": "Add a Symbol configuration with read access to these variables. The flow connects without security; configure certificates before using it on a plant network."
+    }
+  ]
+}

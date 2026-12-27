@@ -33,6 +33,10 @@ The greenhouse displays, reference rendering and illustrative sensor and
 alarm data in examples/haiwell/greenhouse are original offline training
 materials. They are not site telemetry, vendor examples or operating limits.
 
+The Node-RED example in examples/nodered/multi-plc is original work. Node-RED,
+FlowFuse Dashboard and the PLC nodes are not included; npm downloads them under
+their own licenses. node-red-contrib-s7 and nodes7 are GPL-3.0-or-later.
+
 Sibling project
 ---------------
 multi-plc-agent, Apache-2.0, https://github.com/Wayan123/multi-plc-agent

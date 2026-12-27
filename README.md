@@ -12,6 +12,10 @@ Inspect HMI screens through the Model Context Protocol (MCP), generate a Haiwell
 
 Kinco, Delta DOPSoft and Mitsubishi GT Designer3 formats are not supported. This is pre-release software. A working simulation is not proof of safe machine behavior.
 
+**Node-RED:** [One web HMI for five PLC brands](examples/nodered/multi-plc/README.md) (Siemens, Omron, Mitsubishi, Delta and CODESYS). It is a separate example, not an MCP tool. It runs with included PLC simulators and reads only; no real PLC has been tested.
+
+[![Node-RED dashboard with five simulated PLC lines](examples/nodered/multi-plc/lines.png)](examples/nodered/multi-plc/README.md)
+
 **Omron + Weintek:** [Preview the CP2E six-lamp replay](docs/operations/weintek-offline.md#cp2e-six-lamp-replay) from a local PLC example. Check the archived viewer trace against the ladder model without opening the editor. These indicators display simulated commands, not physical feedback.
 
 ## Quick start
@@ -168,6 +172,8 @@ node --test tests/*.test.cjs
 ```
 
 On Windows use `python` instead of `python3`. The conveyor test runs the same task script text that will be pasted into the editor, not a copy. It proves the logic, **not** that the Haiwell interpreter accepts the script; that is proven only after compiling in the editor.
+
+The Node-RED example has its own suite: run `npm ci --ignore-scripts` and `npm test` in `examples/nodered/multi-plc`.
 
 CI runs both suites on Ubuntu and Windows with Python 3.11 and 3.13. It checks core MCP support separately on Python 3.10. Tests requiring vendor files skip when those files are absent. On WSL, use a Windows drive for PowerShell tests if your policy rejects scripts from UNC paths. Do not weaken the policy.
 
