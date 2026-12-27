@@ -43,7 +43,7 @@ class NodeRedToolTests(unittest.TestCase):
         written = self.folder.resolve() / "live-flows-line1.json"
         self.assertEqual(Path(report["written"]).resolve(), written)
         before = written.read_bytes()
-        self.assertIn(b"modbus-getter", before)
+        self.assertIn(b"modbus-flex-getter", before)
         _, error, report = self.call(arguments, "--nodered-output", str(self.folder))
         self.assertTrue(error)
         self.assertIn("already exists", report["error"])
