@@ -5,8 +5,8 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
-- Add a [Node-RED web HMI](examples/nodered/multi-plc/README.md) that reads seven PLCs from six brands at once over S7comm, FINS, MC protocol, Modbus TCP and OPC UA. It shows why a line is stopped, manages alarms and marks lost data. Protocol simulators are included. It was checked against a CODESYS Control Win runtime; no PLC hardware has been tested.
-- Read Omron Sysmac and Beckhoff TwinCAT 3 over OPC UA in the Node-RED HMI, each with its own encrypted login. Tested with simulators only.
+- Add a [Node-RED web HMI](examples/nodered/multi-plc/README.md) that reads seven PLCs from six brands at once over S7comm, FINS, MC protocol, Modbus TCP and OPC UA. It shows why a line is stopped, manages alarms and marks lost data. Protocol simulators are included. It was checked against a CODESYS Control Win and a TwinCAT usermode runtime; no PLC hardware has been tested.
+- Read Omron Sysmac and Beckhoff TwinCAT 3 over OPC UA in the Node-RED HMI, each with its own encrypted login. TwinCAT was checked with TF6100 on a usermode runtime, Sysmac only with a simulator.
 - Fix the Node-RED HMI showing no data for a Mitsubishi PLC until restart when the connection dropped during a request.
 - Log in to CODESYS over encrypted OPC UA in the Node-RED HMI, so the user management of the PLC can stay on. The password is sent only to a PLC whose certificate matches the configured thumbprint.
 - Run the Linux checks of a commit on your own instabox sandbox with `scripts/instabox-ci.sh`.

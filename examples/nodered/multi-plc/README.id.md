@@ -79,8 +79,9 @@ Server OPC UA tersedia di CPU NX102, NX502, NX701, dan NJ501. NX1P2 pada contoh 
 
 ### Beckhoff TwinCAT 3
 
-1. Pasang dan aktifkan lisensi **TF6100 OPC UA Server** di controller. Saat pertama dijalankan, Anda diminta membuat administrator.
-2. Tambahkan dua baris ini sebelum masing-masing dari delapan variabel di `MAIN`. Baris kedua membuat variabel hanya bisa dibaca lewat OPC UA:
+1. Pasang servernya dengan `tcpkg install TF6100.OpcUaServer.XAR`, lalu aktifkan lisensi **TC1200** dan **TF6100**. Untuk uji coba, lisensi percobaan 7 hari sudah cukup.
+2. Siapkan server sekali saja, misalnya dengan TwinCAT OPC UA Configurator. Server meminta akun Windows yang akan menjadi administratornya. Pada usermode runtime, buat dulu akun ini di Windows.
+3. Tambahkan dua baris ini sebelum masing-masing dari delapan variabel di `MAIN`. Baris kedua membuat variabel hanya bisa dibaca lewat OPC UA. Tanpa baris itu, user HMI bisa menulis variabelnya:
 
    ```iecst
    {attribute 'OPC.UA.DA' := '1'}
@@ -88,9 +89,13 @@ Server OPC UA tersedia di CPU NX102, NX502, NX701, dan NJ501. NX1P2 pada contoh 
    StartPB : BOOL;
    ```
 
-3. Aktifkan download **file TMC** di pengaturan proyek PLC, lalu aktifkan konfigurasinya.
+4. Di proyek PLC, buka tab **Settings** dan centang **TMC File** di bagian **Target Files**. Lalu aktifkan konfigurasinya. Tanpa berkas ini, server tidak menampilkan variabel apa pun.
 
 HMI mencari namespace `urn:BeckhoffAutomation:Ua:PLC1`, nama bawaan runtime PLC pertama. Jika Anda menggantinya di TwinCAT OPC UA Configurator, ubah `nodePrefix` di `plcs.json`.
+
+Jika port 4840 sudah dipakai program lain di komputer itu, misalnya OPC UA Local Discovery Server, ubah port pada `<Url>` di `%ProgramData%\Beckhoff\TF6100-OPC-UA\TcOpcUaServer\TcUaServerConfig.xml`, mulai ulang TwinCAT, lalu isi angka yang sama untuk `TWINCAT_PORT`.
+
+Pada **usermode runtime**, ada dua pengaturan tambahan. Aktifkan proyek untuk platform **TwinCAT OS (x64)**. Di `TcUaDaConfig.xml`, ganti `[BootDir]` pada `<AutoCfgSymFile>` dengan path lengkap runtime, misalnya `C:\ProgramData\Beckhoff\TwinCAT\3.1\Runtimes\UmRT_Default\3.1\Boot`.
 
 ### Login terenkripsi
 
@@ -100,9 +105,9 @@ CODESYS, Sysmac, dan TwinCAT secara bawaan menolak klien anonim. Biarkan begitu,
 2. Tambahkan user khusus untuk HMI:
    - CODESYS: di grup **Watch**, yang bisa membaca tetapi tidak bisa menulis.
    - Sysmac: di **Security Settings** server OPC UA.
-   - TwinCAT: di grup **Users** pada OPC UA Configurator, bukan administrator dari penyiapan awal. Jika server memakai akun Windows, buat juga akunnya di sana.
+   - TwinCAT: akun Windows terpisah di grup **Users** pada server OPC UA, bukan administratornya.
 3. Di `.env`, isi user, kata sandi, dan sidik jari untuk PLC ini, misalnya `CODESYS_USER`, `CODESYS_PASSWORD`, dan `CODESYS_THUMBPRINT`. Awalan lainnya adalah `SYSMAC_` dan `TWINCAT_`. HMI hanya mengirim kata sandi ke PLC dengan sertifikat ini, dan selalu terenkripsi.
-4. Jalankan `npm start`. HMI menampilkan **The PLC does not trust this HMI yet**. Di perangkat lunak PLC, pindahkan sertifikat `multi-plc-hmi` dari daftar yang ditolak atau dikarantina ke daftar tepercaya. Di CODESYS, mulai ulang runtime sesudahnya.
+4. Jalankan `npm start`. HMI menampilkan **The PLC does not trust this HMI yet**. Di perangkat lunak PLC, pindahkan sertifikat `multi-plc-hmi` dari daftar yang ditolak atau dikarantina ke daftar tepercaya. Di CODESYS, mulai ulang runtime sesudahnya. TwinCAT secara bawaan memercayai semua klien, sehingga langkah ini terlewati. Untuk mematikannya, ubah `AutomaticallyTrustAllClientCertificates` menjadi `false` di `TcUaServerConfig.xml`.
 
 Jika sertifikat PLC diganti, HMI berhenti login dan menampilkan **The PLC certificate does not match** sampai sidik jarinya diperbarui. Jika alamat IP CPU Omron diubah, sertifikatnya juga harus dibuat ulang. Lindungi `.env` dan folder `.data`, karena isinya kata sandi dan kunci privat HMI. Siapa pun yang bisa memakai editor flow dapat membacanya.
 
@@ -116,10 +121,11 @@ Untuk mengubah alamat atau halaman, sunting `plcs.json`, `src/engine.js`, atau `
 
 - `npm test` menjalankan Node-RED dengan flow yang diterbitkan dan membaca ketujuh PLC lewat node PLC asli. Tes ini memeriksa setiap bit status, urutan start, trip karena guard, dan pemulihan setelah jaringan putus. Tes ini lulus di Windows dengan Node.js 24.15 dan di Linux (WSL) dengan Node.js 22.22.
 - Halaman diperiksa di Chromium pada lebar 1600 px dan 390 px.
-- **CODESYS Control Win V3 x64 3.5.21.0**, 27 Desember 2026, dengan user management aktif: HMI login lewat koneksi terenkripsi sebagai user grup **Watch** dan membaca runtime asli yang menjalankan [contoh 01](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/codesys/01-digital-interlock). Status yang tampil dan kedelapan variabel cocok dengan runtime dalam 14 langkah, termasuk jeda start 3 detik, trip karena guard dan E-stop, serta tidak ada restart saat Start ditahan. Runtime menolak semua penulisan oleh user ini. Kata sandi yang salah, sertifikat PLC yang tidak dikenal, dan HMI yang belum dipercaya masing-masing menampilkan pesannya sendiri. HMI tersambung lagi 6 detik setelah runtime yang dimatikan dihidupkan kembali. Ulangi langkahnya dengan [check-live.mjs](codesys/check-live.mjs).
+- **CODESYS Control Win V3 x64 3.5.21.0**, 27 Desember 2026, dengan user management aktif: HMI login lewat koneksi terenkripsi sebagai user grup **Watch** dan membaca runtime asli yang menjalankan [contoh 01](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/codesys/01-digital-interlock). Status yang tampil dan kedelapan variabel cocok dengan runtime dalam 14 langkah, termasuk jeda start 3 detik, trip karena guard dan E-stop, serta tidak ada restart saat Start ditahan. Runtime menolak semua penulisan oleh user ini. Kata sandi yang salah, sertifikat PLC yang tidak dikenal, dan HMI yang belum dipercaya masing-masing menampilkan pesannya sendiri. HMI tersambung lagi 6 detik setelah runtime yang dimatikan dihidupkan kembali. Ulangi langkahnya dengan [check-live.mjs](check-live.mjs).
 - Pada uji itu, sertifikat dibuat dan dipercaya sebagai berkas di folder runtime, dan user ditambahkan lewat skrip. Langkah Security Screen di atas mengikuti dokumentasi CODESYS dan belum dijalankan.
-- **TwinCAT XAE 4026.27**, offline, 27 Desember 2026: salinan [contoh 01](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/beckhoff/01-digital-interlock) dengan dua baris OPC UA itu di-build dengan 0 error dan 0 peringatan. File TMC-nya menerbitkan tepat delapan variabel, semuanya hanya bisa dibaca.
-- **Belum diuji:** hardware PLC, enam PLC lain di luar simulator, server OPC UA milik Sysmac dan TwinCAT, modul Ethernet, dan gateway. Simulator di `sim/` hanya melayani permintaan baca yang dipakai di sini.
+- **Usermode runtime TwinCAT 3.1 build 4026 dengan TF6100 5.4.32**, 27 Desember 2026: HMI login lewat koneksi terenkripsi sebagai user Windows di grup **Users** dan membaca [contoh 01](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/beckhoff/01-digital-interlock). Ke-14 langkah yang sama cocok. Penulisan ke variabel yang memakai baris hanya-baca ditolak. Pesan untuk kata sandi salah, sertifikat PLC yang tidak dikenal, dan HMI yang belum dipercaya sudah tepat. HMI tersambung lagi 8 detik setelah TwinCAT dimulai ulang. Untuk 14 langkah itu, keempat input di-build tanpa baris hanya-baca.
+- Pada uji itu, server disiapkan lewat antarmuka OPC UA-nya, bukan dengan TwinCAT OPC UA Configurator.
+- **Belum diuji:** hardware PLC, lima PLC lain di luar simulator, server OPC UA milik Sysmac, modul Ethernet, dan gateway. Simulator di `sim/` hanya melayani permintaan baca yang dipakai di sini.
 
 ## Batasan
 

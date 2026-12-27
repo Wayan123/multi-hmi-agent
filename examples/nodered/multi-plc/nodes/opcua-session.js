@@ -65,11 +65,15 @@ async function findServer (endpoint, thumbprint, clientCertificateManager) {
   if (!securityPolicy) {
     throw new Problem('The PLC offers no encrypted connection', 'Create an OPC UA server certificate on the PLC and restart its runtime. The password was not sent.')
   }
-  const { serverCertificate } = encrypted(securityPolicy)
+  const { serverCertificate, userIdentityTokens } = encrypted(securityPolicy)
   const known = thumbprints(serverCertificate)
   if (!known.includes(normalize(thumbprint))) {
     throw new Problem(thumbprint ? 'The PLC certificate does not match' : 'This HMI does not trust the PLC yet',
       `Compare the thumbprint ${known[0].toUpperCase()} with the OPC UA server certificate shown in the PLC software. Set it for this HMI only if both are the same. The password was not sent.`)
+  }
+  // A TwinCAT server offers no user login before its first setup.
+  if (!(userIdentityTokens || []).some(token => token.tokenType === UserTokenType.UserName)) {
+    throw new Problem('The PLC does not accept a user login', 'Finish the setup of its OPC UA server and allow user names. The password was not sent.')
   }
   return { securityPolicy, serverCertificate }
 }
@@ -94,7 +98,15 @@ async function connect ({ endpoint, user, password, thumbprint = '', pkiFolder }
     }
     client = OPCUAClient.create({ ...settings, ...security, clientCertificateManager })
     await limit(client.connect(endpoint), 'Connection')
-    return { session: await limit(client.createSession(identity), 'Login'), close }
+    const session = await limit(client.createSession(identity), 'Login')
+    const namespaces = await limit(session.readNamespaceArray(), 'Namespace list')
+    // The index of a namespace can change with the PLC configuration, so "nsu=<URI>;" is looked up per connection.
+    const resolve = nodeId => nodeId.replace(/^nsu=([^;]+)/, (_, uri) => {
+      const index = namespaces.indexOf(uri)
+      if (index < 0) throw new Problem('The PLC program is not published', `The OPC UA server has no namespace ${uri}. Check that the PLC program runs and publishes its variables.`)
+      return `ns=${index}`
+    })
+    return { session, resolve, close }
   } catch (error) {
     await close()
     throw error instanceof Problem ? error : explain(error, user)
@@ -103,20 +115,7 @@ async function connect ({ endpoint, user, password, thumbprint = '', pkiFolder }
 
 /** The HMI's view of a session: { read(nodeIds), close() }. It cannot write. */
 async function openReader (options) {
-  const { session, close } = await connect(options)
-  let namespaces
-  try {
-    namespaces = await limit(session.readNamespaceArray(), 'Namespace list')
-  } catch (error) {
-    await close()
-    throw error
-  }
-  // The index of a namespace can change with the PLC configuration, so "nsu=<URI>;" is looked up per connection.
-  const resolve = nodeId => nodeId.replace(/^nsu=([^;]+)/, (_, uri) => {
-    const index = namespaces.indexOf(uri)
-    if (index < 0) throw new Problem('The PLC program is not published', `The OPC UA server has no namespace ${uri}. Check that the PLC program runs and publishes its variables.`)
-    return `ns=${index}`
-  })
+  const { session, resolve, close } = await connect(options)
   return {
     /** Values in the order of the node IDs; undefined where the PLC did not report a good value. */
     async read (nodeIds) {

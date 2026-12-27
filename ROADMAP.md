@@ -33,8 +33,8 @@ Before listing Haiwell as writable, import the generated `Haiwell_Conveyor_Test`
 
 | Scope | Evidence and limits |
 | --- | --- |
-| [Read-only dashboard](examples/nodered/multi-plc/README.md) for S7comm, FINS, MC protocol 1E, Modbus TCP and OPC UA | Node-RED 5.0.12 reads all seven through the real PLC nodes from local protocol simulators, and recovers after a dropped network. A native CODESYS Control Win 3.5.21.0 runtime matched in 14 steps over an encrypted OPC UA login, with its user management on. No PLC hardware, Ethernet module or gateway was tested. |
-| Next | Read one hardware PLC and compare each displayed bit with the vendor's online monitor. Read Sysmac and TwinCAT through their own OPC UA servers; so far only a simulator with the documented node IDs was read. An MCP tool that generates flows from a signal list is not implemented. Writing to a PLC is out of scope. |
+| [Read-only dashboard](examples/nodered/multi-plc/README.md) for S7comm, FINS, MC protocol 1E, Modbus TCP and OPC UA | Node-RED 5.0.12 reads all seven through the real PLC nodes from local protocol simulators, and recovers after a dropped network. A native CODESYS Control Win 3.5.21.0 runtime matched in 14 steps over an encrypted OPC UA login, with its user management on. A TwinCAT usermode runtime with TF6100 5.4.32 matched in the same 14 steps. No PLC hardware, Ethernet module or gateway was tested. |
+| Next | Read one hardware PLC and compare each displayed bit with the vendor's online monitor. Read Sysmac through its own OPC UA server; so far only a simulator with node IDs from user examples was read. An MCP tool that generates flows from a signal list is not implemented. Writing to a PLC is out of scope. |
 
 ## Next brands
 

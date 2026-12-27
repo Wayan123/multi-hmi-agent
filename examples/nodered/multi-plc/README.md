@@ -79,8 +79,9 @@ The OPC UA server is built into the NX102, NX502, NX701 and NJ501 CPUs. The NX1P
 
 ### Beckhoff TwinCAT 3
 
-1. Install and license **TF6100 OPC UA Server** on the controller. Its first start asks you to create an administrator.
-2. Put these two lines before each of the eight variables in `MAIN`. The second makes the variable read-only for OPC UA:
+1. Install the server with `tcpkg install TF6100.OpcUaServer.XAR` and license **TC1200** and **TF6100**. A 7-day trial license is enough for a test.
+2. Set the server up once, for example with the TwinCAT OPC UA Configurator. It asks for a Windows account that becomes its administrator. On a usermode runtime, create this account in Windows first.
+3. Put these two lines before each of the eight variables in `MAIN`. The second makes the variable read-only for OPC UA. Without it, the user of the HMI could write the variable:
 
    ```iecst
    {attribute 'OPC.UA.DA' := '1'}
@@ -88,9 +89,13 @@ The OPC UA server is built into the NX102, NX502, NX701 and NJ501 CPUs. The NX1P
    StartPB : BOOL;
    ```
 
-3. Enable the download of the **TMC file** in the PLC project settings, then activate the configuration.
+4. In the PLC project, open the **Settings** tab and select **TMC File** under **Target Files**. Then activate the configuration. Without this file the server shows no variables.
 
 The HMI looks for the namespace `urn:BeckhoffAutomation:Ua:PLC1`, the default name of the first PLC runtime. If you renamed it in the TwinCAT OPC UA Configurator, change `nodePrefix` in `plcs.json`.
+
+If something else on the computer already uses port 4840, such as the OPC UA Local Discovery Server, change the port in `<Url>` in `%ProgramData%\Beckhoff\TF6100-OPC-UA\TcOpcUaServer\TcUaServerConfig.xml`, restart TwinCAT and set the same number as `TWINCAT_PORT`.
+
+On a **usermode runtime**, two more settings are needed. Activate the project for the platform **TwinCAT OS (x64)**. In `TcUaDaConfig.xml`, replace `[BootDir]` in `<AutoCfgSymFile>` with the full path of the runtime, for example `C:\ProgramData\Beckhoff\TwinCAT\3.1\Runtimes\UmRT_Default\3.1\Boot`.
 
 ### Encrypted login
 
@@ -100,9 +105,9 @@ CODESYS, Sysmac and TwinCAT refuse anonymous clients by default. Keep it that wa
 2. Add a user for the HMI only:
    - CODESYS: in the group **Watch**, which can read but not write.
    - Sysmac: in the **Security Settings** of the OPC UA server.
-   - TwinCAT: in the group **Users** of the OPC UA Configurator, not the administrator from the first start. If the server uses Windows accounts, create the account there too.
+   - TwinCAT: a separate Windows account in the group **Users** of the OPC UA server, not its administrator.
 3. In `.env`, set the user, password and thumbprint for this PLC, for example `CODESYS_USER`, `CODESYS_PASSWORD` and `CODESYS_THUMBPRINT`. The other prefixes are `SYSMAC_` and `TWINCAT_`. The HMI sends the password only to a PLC with this certificate, and only encrypted.
-4. Run `npm start`. The HMI shows **The PLC does not trust this HMI yet**. In the PLC software, move the certificate `multi-plc-hmi` from the rejected or quarantined certificates to the trusted ones. In CODESYS, restart the runtime afterwards.
+4. Run `npm start`. The HMI shows **The PLC does not trust this HMI yet**. In the PLC software, move the certificate `multi-plc-hmi` from the rejected or quarantined certificates to the trusted ones. In CODESYS, restart the runtime afterwards. TwinCAT trusts every client by default and skips this step. To turn that off, set `AutomaticallyTrustAllClientCertificates` to `false` in `TcUaServerConfig.xml`.
 
 If you replace the PLC certificate, the HMI stops logging in and shows **The PLC certificate does not match** until you update the thumbprint. If you change the IP address of an Omron CPU, you must also regenerate its certificate. Protect `.env` and the `.data` folder: they hold the passwords and the private keys of the HMI. Anyone who can use the flow editor can read them.
 
@@ -116,10 +121,11 @@ To change addresses or pages, edit `plcs.json`, `src/engine.js` or `src/ui`, the
 
 - `npm test` starts Node-RED with the published flows and reads all seven PLCs through the real PLC nodes. It checks every status bit, the start sequence, a guard trip and recovery after a dropped network. It passed on Windows with Node.js 24.15 and on Linux (WSL) with Node.js 22.22.
 - The pages were checked in Chromium at 1600 px and 390 px.
-- **CODESYS Control Win V3 x64 3.5.21.0**, 2026-12-27, with user management on: the HMI logged in over an encrypted connection as a user of the **Watch** group and read the native runtime running [example 01](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/codesys/01-digital-interlock). The displayed states and all eight variables matched the runtime in 14 steps, including the 3 s start delay, the guard and E-stop trips and no restart with Start held. The runtime refused every write by this user. A wrong password, an unknown PLC certificate and an untrusted HMI each showed their own message. The HMI reconnected 6 s after the stopped runtime was started again. Repeat the steps with [check-live.mjs](codesys/check-live.mjs).
+- **CODESYS Control Win V3 x64 3.5.21.0**, 2026-12-27, with user management on: the HMI logged in over an encrypted connection as a user of the **Watch** group and read the native runtime running [example 01](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/codesys/01-digital-interlock). The displayed states and all eight variables matched the runtime in 14 steps, including the 3 s start delay, the guard and E-stop trips and no restart with Start held. The runtime refused every write by this user. A wrong password, an unknown PLC certificate and an untrusted HMI each showed their own message. The HMI reconnected 6 s after the stopped runtime was started again. Repeat the steps with [check-live.mjs](check-live.mjs).
 - In that test, the certificates were created and trusted as files in the runtime folder, and the user was added by script. The Security Screen steps above follow the CODESYS documentation and were not run.
-- **TwinCAT XAE 4026.27**, offline, 2026-12-27: a copy of [example 01](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/beckhoff/01-digital-interlock) with the two OPC UA lines built with 0 errors and 0 warnings. Its TMC file publishes exactly the eight variables, all read-only.
-- **Not tested:** PLC hardware, the other six PLCs outside the simulators, the OPC UA servers of Sysmac and TwinCAT, Ethernet modules and gateways. The simulators in `sim/` implement only the read requests used here.
+- **TwinCAT 3.1 build 4026 usermode runtime with TF6100 5.4.32**, 2026-12-27: the HMI logged in over an encrypted connection as a Windows user in the group **Users** and read [example 01](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/beckhoff/01-digital-interlock). The same 14 steps matched. Writes to variables with the read-only line were refused. The messages for a wrong password, an unknown PLC certificate and an untrusted HMI were correct. The HMI reconnected 8 s after TwinCAT was restarted. For the 14 steps the four inputs were built without the read-only line.
+- In that test the server was set up through its OPC UA interface, not with the TwinCAT OPC UA Configurator.
+- **Not tested:** PLC hardware, the other five PLCs outside the simulators, the OPC UA server of Sysmac, Ethernet modules and gateways. The simulators in `sim/` implement only the read requests used here.
 
 ## Limits
 
