@@ -73,6 +73,25 @@ test('a namespace given by URI is found at any index, and a missing one is expla
   }
 })
 
+test('a server without its first setup is explained', async () => {
+  const { MessageSecurityMode, OPCUACertificateManager, OPCUAServer, SecurityPolicy, UserTokenType } = require('node-opcua')
+  const server = new OPCUAServer({
+    port: PORT + 3,
+    host: '127.0.0.1',
+    hostname: '127.0.0.1',
+    securityPolicies: [SecurityPolicy.Basic256Sha256],
+    securityModes: [MessageSecurityMode.SignAndEncrypt],
+    userTokenTypes: [UserTokenType.Anonymous],
+    serverCertificateManager: new OPCUACertificateManager({ rootFolder: path.join(data, 'new-server') })
+  })
+  await server.start()
+  try {
+    await fails({ endpoint: `opc.tcp://127.0.0.1:${PORT + 3}`, thumbprint: createHash('sha1').update(server.getCertificate()).digest('hex') }, 'The PLC does not accept a user login')
+  } finally {
+    await server.shutdown(0)
+  }
+})
+
 test('a password is never sent to a PLC without encryption', async () => {
   const plain = await serveOpcua(plc, PORT + 1, config, path.join(data, 'plain'))
   try {

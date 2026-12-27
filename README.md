@@ -12,7 +12,7 @@ Inspect HMI screens through the Model Context Protocol (MCP), generate a Haiwell
 
 Kinco, Delta DOPSoft and Mitsubishi GT Designer3 formats are not supported. This is pre-release software. A working simulation is not proof of safe machine behavior.
 
-**Node-RED:** [One web HMI for seven PLCs](examples/nodered/multi-plc/README.md) (Siemens, two Omron families, Mitsubishi, Delta, CODESYS and Beckhoff). It is a separate example, not an MCP tool. It reads only. It was checked against a CODESYS Control Win runtime and the included simulators, not against PLC hardware.
+**Node-RED:** [One web HMI for seven PLCs](examples/nodered/multi-plc/README.md) (Siemens, two Omron families, Mitsubishi, Delta, CODESYS and Beckhoff). It is a separate example, not an MCP tool. It reads only. It was checked against a CODESYS Control Win runtime, a TwinCAT usermode runtime and the included simulators, not against PLC hardware.
 
 [![Node-RED dashboard with seven simulated PLC lines](examples/nodered/multi-plc/lines.png)](examples/nodered/multi-plc/README.md)
 

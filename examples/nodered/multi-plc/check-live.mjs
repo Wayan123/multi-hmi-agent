@@ -1,8 +1,9 @@
-// Compares the running HMI with a CODESYS test runtime, step by step.
-// It writes the four inputs, so it only works on a project built with HMI_CODESYS_TEST=1.
-//   node codesys/check-live.mjs opc.tcp://127.0.0.1:4841 http://127.0.0.1:1880
-// With active user management, set CHECK_USER and CHECK_PASSWORD to a test login that may write, and
-// CODESYS_THUMBPRINT. It uses the client certificate of the HMI, from HMI_DATA or .data.
+// Compares the running HMI with an OPC UA test runtime, step by step.
+// It writes the four inputs, so build the test project with writable inputs: HMI_CODESYS_TEST=1 for
+// codesys/publish_symbols.py, or inputs without the attribute OPC.UA.DA.Access in TwinCAT.
+//   node check-live.mjs codesys opc.tcp://127.0.0.1:4841 http://127.0.0.1:1880
+// With active user management, set CHECK_USER and CHECK_PASSWORD to a test login that may write, and the
+// thumbprint of the PLC, for example CODESYS_THUMBPRINT. It uses the client certificate of the HMI, from HMI_DATA or .data.
 import { createRequire } from 'node:module'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -10,20 +11,21 @@ import path from 'node:path'
 
 const require = createRequire(import.meta.url)
 const { AttributeIds, StatusCodes } = require('node-opcua')
-const { connect } = require('../nodes/opcua-session.js')
-const { CHECK_USER: user, CHECK_PASSWORD: password, CODESYS_THUMBPRINT: thumbprint, HMI_DATA = '.data' } = process.env
-const [endpoint, hmi] = process.argv.slice(2)
-if (!endpoint || !hmi) throw new Error('Usage: node codesys/check-live.mjs <opc.tcp endpoint> <HMI address>')
-const plc = JSON.parse(readFileSync(new URL('../plcs.json', import.meta.url), 'utf8')).plcs.find(p => p.id === 'codesys')
-const node = tag => ({ nodeId: plc.nodePrefix + plc.tags[tag], attributeId: AttributeIds.Value })
+const { connect } = require('./nodes/opcua-session.js')
+const [id, endpoint, hmi] = process.argv.slice(2)
+const plc = JSON.parse(readFileSync(new URL('plcs.json', import.meta.url), 'utf8')).plcs.find(p => p.id === id && p.protocol === 'OPC UA')
+if (!plc || !endpoint || !hmi) throw new Error('Usage: node check-live.mjs <codesys|sysmac|twincat> <opc.tcp endpoint> <HMI address>')
+const { CHECK_USER: user, CHECK_PASSWORD: password, HMI_DATA = '.data' } = process.env
+const thumbprint = process.env[`${id.toUpperCase()}_THUMBPRINT`]
+const node = tag => ({ nodeId: resolve(plc.nodePrefix + plc.tags[tag]), attributeId: AttributeIds.Value })
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 
-const pkiFolder = path.resolve(fileURLToPath(new URL('..', import.meta.url)), HMI_DATA, 'opcua-client-pki', 'codesys')
-const { session, close } = await connect({ endpoint, user, password, thumbprint, pkiFolder })
+const pkiFolder = path.resolve(fileURLToPath(new URL('.', import.meta.url)), HMI_DATA, 'opcua-client-pki', id)
+const { session, resolve, close } = await connect({ endpoint, user, password, thumbprint, pkiFolder })
 const write = (tag, value) => session.write({ ...node(tag), value: { value: { dataType: 'Boolean', value } } })
 const tags = Object.keys(plc.tags)
 const readPlc = async () => Object.fromEntries((await session.read(tags.map(node))).map((v, i) => [tags[i], v.value.value]))
-const readHmi = async () => (await (await fetch(`${hmi}/api/lines`)).json()).lines.find(l => l.id === 'codesys')
+const readHmi = async () => (await (await fetch(`${hmi}/api/lines`)).json()).lines.find(l => l.id === id)
 let failed = 0
 
 // The HMI can be one poll plus one refresh behind, about 1 s.
