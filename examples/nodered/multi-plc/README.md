@@ -47,7 +47,7 @@ All five run the same ladder: start with a 3 s horn, stopped by Stop, E-stop or 
 | [Omron CP1H](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/omron/01-cp1h-x40dt-d) | FINS/UDP | Add an Ethernet option board. This program has a process permissive and no E-stop status |
 | [Mitsubishi FX3U](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/mitsubishi/01-digital-interlock) | MC protocol 1E | Add an Ethernet module and open a TCP port for MC protocol in binary code |
 | [Delta DVP-SS2](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/delta/01-digital-interlock) | Modbus TCP | Use a Modbus RTU to TCP gateway, unit ID 1 |
-| [CODESYS Control Win](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/codesys/01-digital-interlock) | OPC UA | Add a Symbol configuration with read access. The flow connects without security |
+| [CODESYS Control Win](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/codesys/01-digital-interlock) | OPC UA | [Publish the variables and allow reading](#codesys-control-win) |
 
 ## Connect real PLCs
 
@@ -61,6 +61,12 @@ All five run the same ladder: start with a 3 s horn, stopped by Stop, E-stop or 
 3. Compare every address in `plcs.json` with your PLC program. A wrong address can look like a healthy signal.
 4. Run `npm start`.
 
+### CODESYS Control Win
+
+1. Add a **Symbol configuration** with OPC UA support to your project. Give the eight variables listed in `plcs.json` read access, then build and download. [publish_symbols.py](codesys/publish_symbols.py) does this in a copy of the example project and writes an offline boot application.
+2. If another OPC UA server already uses port 4840, set `NetworkPort` under `[CmpOPCUAServer]` in `CODESYSControl.cfg` and the same number as `CODESYS_PORT` in `.env`.
+3. If the HMI shows **The PLC refused the login**, the runtime does not accept anonymous clients. CODESYS 3.5.21 behaves this way by default. This flow cannot log in with a user name yet. On a separate test runtime, `SECURITY.UserMgmtEnforce=NO` under `[CmpUserMgr]` allows access. It also removes the login for programming, so do not use it on a plant network.
+
 The HMI listens on this computer only. To open it on the network, set `HMI_BIND`, `HMI_USER` and `HMI_PASSWORD_HASH` in `.env`; it refuses to start without a login. The login is sent over plain HTTP, so put an HTTPS proxy in front of it. Set `HMI_EDITOR=0` on an operator station.
 
 To change addresses or pages, edit `plcs.json`, `src/engine.js` or `src/ui`, then run `npm run build`. If you deploy changes in the flow editor instead, the next build overwrites them.
@@ -69,7 +75,8 @@ To change addresses or pages, edit `plcs.json`, `src/engine.js` or `src/ui`, the
 
 - `npm test` starts Node-RED with the published flows and reads all five protocols through the real PLC nodes. It checks every status bit, the start sequence, a guard trip and recovery after a dropped network. It passed on Windows with Node.js 24.15 and on Linux (WSL) with Node.js 22.22.
 - The pages were checked in Chromium at 1600 px and 390 px.
-- **Not tested:** any real PLC, vendor simulator, Ethernet module or gateway. The simulators in `sim/` implement only the read requests used here.
+- **CODESYS Control Win V3 x64 3.5.21.0**, 2026-12-27: the HMI read the native runtime running [example 01](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/codesys/01-digital-interlock) over OPC UA. The displayed states and all eight variables matched the runtime in 14 steps, including the 3 s start delay, the guard and E-stop trips and no restart with Start held. After the runtime was stopped, the HMI showed **No data** and reconnected 6 s after it started again. Repeat it with [check-live.mjs](codesys/check-live.mjs).
+- **Not tested:** PLC hardware, the other four brands outside the simulators, Ethernet modules and gateways. The simulators in `sim/` implement only the read requests used here.
 
 ## Limits
 

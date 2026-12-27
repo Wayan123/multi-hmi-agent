@@ -49,6 +49,23 @@ test('no communication alarm while the first reading may still arrive', () => {
   assert.deepEqual(r.alarms.map(a => a.key), ['a:comm'])
 })
 
+test('a refused login is explained until data arrives, and never hides live data', () => {
+  const r = rig()
+  r.poll()
+  engine.refuse(r.state, LINE, r.now)
+  assert.equal(r.line.status.code, 'ready')
+  r.wait(3500)
+  engine.refuse(r.state, LINE, r.now)
+  assert.equal(r.line.status.code, 'offline')
+  assert.match(r.line.status.reason, /refused the login/)
+  r.wait(61000)
+  assert.match(r.line.status.reason, /No valid data/, 'an old refusal is not repeated forever')
+  engine.refuse(r.state, LINE, r.now)
+  r.poll()
+  r.wait(3500)
+  assert.match(r.line.status.reason, /No valid data/)
+})
+
 test('the stop cause is the permissive that opened first', () => {
   const r = rig()
   r.poll(); r.poll({ horn: true }); r.poll({ motor: true })
