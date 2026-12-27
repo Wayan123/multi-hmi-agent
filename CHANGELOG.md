@@ -4,6 +4,9 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+- Show signals in real units on the Node-RED signal page, with a factor and offset or a raw and value range in the signal list. The raw value stays visible, and a raw value outside its range is marked. See [Show values in real units](examples/nodered/multi-plc/README.md#show-values-in-real-units).
+
 ## [0.1.0] - 2026-12-27
 
 First release. It has a read-only web HMI for seven PLCs, an MCP server that inspects HMI screens, and separate tools that build Haiwell and Weintek projects. No part has been tested with PLC hardware or a physical HMI panel.

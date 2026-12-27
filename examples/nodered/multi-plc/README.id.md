@@ -158,10 +158,31 @@ HMI hanya bisa dibuka dari komputer ini. Untuk membukanya di jaringan, isi `HMI_
 
 Untuk mengubah alamat atau halaman, sunting `plcs.json`, `src/engine.js`, atau `src/ui`, lalu jalankan `npm run build`. Perubahan yang Anda deploy lewat editor flow akan tertimpa oleh build berikutnya.
 
+### Menampilkan nilai dalam satuan sebenarnya
+
+Tanpa skala, halaman menampilkan nilai mentah dari PLC. Tambahkan salah satu dari ini ke daftar untuk menampilkannya dalam satuannya:
+
+| Kolom | Dipakai untuk | Contoh |
+| --- | --- | --- |
+| `factor`, `offset` | Nilai dengan langkah tetap. `offset` boleh kosong | `0.1` menampilkan 235 sebagai 23.5 °C |
+| `raw_min`, `raw_max`, `value_min`, `value_max` | Sinyal analog. Keempatnya wajib diisi | `0,27648,0,100` menampilkan 13824 sebagai 50.0 % |
+
+```csv
+signal,reference,data_type,unit,factor,raw_min,raw_max,value_min,value_max
+Suhu ruang,D100,INT,°C,0.1,,,,
+Level tangki,D102,INT,%,,0,27648,0,100
+```
+
+- Nilai mentah tetap tampil di bawah nilai berskala, jadi Anda bisa mencocokkannya dengan software PLC.
+- Nilai mentah di luar `raw_min` sampai `raw_max` diberi tanda. Nilai berskalanya tetap tampil, tetapi bisa jadi tidak berarti: kabel sensor yang putus sering terlihat seperti ini. Halaman tidak membunyikan alarm untuk itu.
+- Untuk sinyal terbalik, tukar `value_min` dan `value_max`.
+- Tulis angka dengan titik desimal. Skala yang tidak lengkap, koma desimal, atau satuan seperti `0.1 degC` di samping skala menghentikan pembuatan, dan pesannya menyebut nama sinyalnya.
+- Di `GET /api/signals`, `value` adalah nilai berskala dan `raw` adalah nilai dari PLC.
+
 ## Yang sudah diuji
 
 - `npm test` menjalankan Node-RED dengan flow yang diterbitkan dan membaca ketujuh PLC lewat node PLC asli. Tes ini memeriksa setiap bit status, urutan start, trip karena guard, dan pemulihan setelah jaringan putus. Tes ini lulus di Windows dengan Node.js 24.15 dan di Linux (WSL) dengan Node.js 22.22.
-- Untuk daftar sinyal, `npm test` juga membaca angka positif dan negatif 16 dan 32 bit, nilai `REAL`, dan alamat oktal lewat Node-RED, dari simulator S7comm, FINS, MC protocol, Modbus TCP, dan OPC UA. Simulator juga menolak alamat yang menempel pada alamat yang benar, lalu menerimanya. Belum ada daftar yang dibaca dari PLC sungguhan.
+- Untuk daftar sinyal, `npm test` juga membaca angka positif dan negatif 16 dan 32 bit, nilai `REAL`, dan alamat oktal lewat Node-RED, dari simulator S7comm, FINS, MC protocol, Modbus TCP, dan OPC UA. Skala diperiksa dengan kedua jenis kolom, terbalik, dan di luar rentang. Simulator juga menolak alamat yang menempel pada alamat yang benar, lalu menerimanya. Belum ada daftar yang dibaca dari PLC sungguhan.
 - Halaman diperiksa di Chromium pada lebar 1600 px dan 390 px.
 - **CODESYS Control Win V3 x64 3.5.21.0**, 27 Desember 2026, dengan user management aktif: HMI login lewat koneksi terenkripsi sebagai user grup **Watch** dan membaca runtime asli yang menjalankan [contoh 01](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/codesys/01-digital-interlock). Status yang tampil dan kedelapan variabel cocok dengan runtime dalam 14 langkah, termasuk jeda start 3 detik, trip karena guard dan E-stop, serta tidak ada restart saat Start ditahan. Runtime menolak semua penulisan oleh user ini. Kata sandi yang salah, sertifikat PLC yang tidak dikenal, dan HMI yang belum dipercaya masing-masing menampilkan pesannya sendiri. HMI tersambung lagi 6 detik setelah runtime yang dimatikan dihidupkan kembali. Ulangi langkahnya dengan [check-live.mjs](check-live.mjs).
 - Pada uji itu, sertifikat dibuat dan dipercaya sebagai berkas di folder runtime, dan user ditambahkan lewat skrip. Langkah Security Screen di atas mengikuti dokumentasi CODESYS dan belum dijalankan.

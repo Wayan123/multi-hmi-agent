@@ -15,6 +15,13 @@ function problem (state, id, { reason, action }, now) {
   state[id] = { values: null, at: 0, ...state[id], problem: { reason, action, at: now } }
 }
 
+/** Shown value of a raw PLC value. `range` tells that the raw value is outside the range the scale was made for. */
+function scaled (raw, scale) {
+  if (raw === null || !scale) return { value: raw }
+  const { factor, offset, decimals, min, max } = scale
+  return { value: Number((raw * factor + offset).toFixed(decimals)) + 0, raw, range: raw < min ? 'below' : raw > max ? 'above' : null }
+}
+
 function view (state, configs, now) {
   const plcs = configs.map(({ signals, ...config }) => {
     const { values, refused, at, problem: found } = state[config.id] || {}
@@ -24,7 +31,7 @@ function view (state, configs, now) {
       ...config, live, age: at ? now - at : null,
       reason: live ? null : cause.reason,
       action: live ? null : cause.action,
-      signals: signals.map(({ key, ...signal }) => ({ ...signal, value: live && usable(values[key]) ? values[key] : null, refused: (live && refused[key]) || null }))
+      signals: signals.map(({ key, ...signal }) => ({ ...signal, ...scaled(live && usable(values[key]) ? values[key] : null, signal.scale), refused: (live && refused[key]) || null }))
     }
   })
   return { now, plcs }

@@ -158,10 +158,31 @@ The HMI listens on this computer only. To open it on the network, set `HMI_BIND`
 
 To change addresses or pages, edit `plcs.json`, `src/engine.js` or `src/ui`, then run `npm run build`. If you deploy changes in the flow editor instead, the next build overwrites them.
 
+### Show values in real units
+
+Without a scale, the page shows the raw PLC value. Add one of these to the list to show it in its unit:
+
+| Columns | Use it for | Example |
+| --- | --- | --- |
+| `factor`, `offset` | Values with a fixed step. `offset` is optional | `0.1` shows 235 as 23.5 °C |
+| `raw_min`, `raw_max`, `value_min`, `value_max` | Analog signals. All four are needed | `0,27648,0,100` shows 13824 as 50.0 % |
+
+```csv
+signal,reference,data_type,unit,factor,raw_min,raw_max,value_min,value_max
+Room temperature,D100,INT,°C,0.1,,,,
+Tank level,D102,INT,%,,0,27648,0,100
+```
+
+- The raw value stays visible below the scaled value, so you can compare it with your PLC software.
+- A raw value outside `raw_min` to `raw_max` is marked. The scaled value is still shown, but it can be meaningless: a broken wire often looks like this. The page does not raise an alarm for it.
+- To reverse a signal, swap `value_min` and `value_max`.
+- Write numbers with a decimal point. An incomplete scale, a decimal comma or a unit such as `0.1 degC` next to a scale stops the build, and the message names the signal.
+- In `GET /api/signals`, `value` is the scaled value and `raw` is the PLC value.
+
 ## What was tested
 
 - `npm test` starts Node-RED with the published flows and reads all seven PLCs through the real PLC nodes. It checks every status bit, the start sequence, a guard trip and recovery after a dropped network. It passed on Windows with Node.js 24.15 and on Linux (WSL) with Node.js 22.22.
-- For signal lists, `npm test` also reads positive and negative numbers of 16 and 32 bits, `REAL` values and octal addresses through Node-RED, from simulators of S7comm, FINS, MC protocol, Modbus TCP and OPC UA. The simulators also refuse an address next to a good one, and accept it later. No list was read from a real PLC.
+- For signal lists, `npm test` also reads positive and negative numbers of 16 and 32 bits, `REAL` values and octal addresses through Node-RED, from simulators of S7comm, FINS, MC protocol, Modbus TCP and OPC UA. Scales were checked with both kinds of columns, reversed and out of range. The simulators also refuse an address next to a good one, and accept it later. No list was read from a real PLC.
 - The pages were checked in Chromium at 1600 px and 390 px.
 - **CODESYS Control Win V3 x64 3.5.21.0**, 2026-12-27, with user management on: the HMI logged in over an encrypted connection as a user of the **Watch** group and read the native runtime running [example 01](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/codesys/01-digital-interlock). The displayed states and all eight variables matched the runtime in 14 steps, including the 3 s start delay, the guard and E-stop trips and no restart with Start held. The runtime refused every write by this user. A wrong password, an unknown PLC certificate and an untrusted HMI each showed their own message. The HMI reconnected 6 s after the stopped runtime was started again. Repeat the steps with [check-live.mjs](check-live.mjs).
 - In that test, the certificates were created and trusted as files in the runtime folder, and the user was added by script. The Security Screen steps above follow the CODESYS documentation and were not run.
