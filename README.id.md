@@ -12,7 +12,7 @@ Periksa layar HMI lewat Model Context Protocol (MCP), buat kandidat ekspor offli
 
 Format Kinco, Delta DOPSoft dan Mitsubishi GT Designer3 belum didukung. Proyek ini belum dirilis. Simulasi yang berhasil bukan bukti bahwa mesin aman dijalankan.
 
-**Node-RED:** [Satu HMI web untuk lima merek PLC](examples/nodered/multi-plc/README.id.md) (Siemens, Omron, Mitsubishi, Delta, dan CODESYS). Ini contoh terpisah, bukan tool MCP. Contoh ini berjalan dengan simulator PLC yang disertakan dan hanya membaca; belum diuji dengan PLC sungguhan.
+**Node-RED:** [Satu HMI web untuk lima merek PLC](examples/nodered/multi-plc/README.id.md) (Siemens, Omron, Mitsubishi, Delta, dan CODESYS). Ini contoh terpisah, bukan tool MCP. Contoh ini hanya membaca. Sudah diperiksa dengan runtime CODESYS Control Win dan simulator yang disertakan, belum dengan hardware PLC.
 
 [![Dashboard Node-RED dengan lima line PLC simulasi](examples/nodered/multi-plc/lines.png)](examples/nodered/multi-plc/README.id.md)
 
@@ -172,6 +172,8 @@ Tes runner butuh Windows PowerShell (dilewati bila tidak ada); tidak perlu eleva
 python3 -m unittest discover -s tests -v
 node --test tests/*.test.cjs
 ```
+
+`scripts/instabox-ci.sh` menjalankan bagian Linux dari CI untuk satu komit di sandbox [instabox](https://instabox.sh) milik Anda. Pemeriksaan Windows tetap memerlukan GitHub Actions atau komputer Windows.
 
 CI menjalankan kedua suite di Ubuntu dan Windows dengan Python 3.11 dan 3.13, serta memeriksa MCP dasar secara terpisah di Python 3.10. Tes yang memerlukan berkas vendor dilewati jika berkas tidak ada. Di WSL, jalankan tes PowerShell dari drive Windows jika kebijakan menolak skrip melalui jalur UNC. Jangan longgarkan kebijakan itu.
 

@@ -47,7 +47,7 @@ Kelimanya menjalankan ladder yang sama: start dengan horn 3 detik, lalu berhenti
 | [Omron CP1H](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/omron/01-cp1h-x40dt-d) | FINS/UDP | Tambahkan option board Ethernet. Program ini punya izin proses, tanpa status E-stop |
 | [Mitsubishi FX3U](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/mitsubishi/01-digital-interlock) | MC protocol 1E | Tambahkan modul Ethernet, lalu buka port TCP untuk MC protocol dengan kode biner |
 | [Delta DVP-SS2](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/delta/01-digital-interlock) | Modbus TCP | Pakai gateway Modbus RTU ke TCP, unit ID 1 |
-| [CODESYS Control Win](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/codesys/01-digital-interlock) | OPC UA | Tambahkan Symbol configuration dengan akses baca. Flow ini terhubung tanpa pengamanan |
+| [CODESYS Control Win](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/codesys/01-digital-interlock) | OPC UA | [Terbitkan variabel dan izinkan pembacaan](#codesys-control-win) |
 
 ## Menghubungkan PLC sungguhan
 
@@ -61,6 +61,12 @@ Kelimanya menjalankan ladder yang sama: start dengan horn 3 detik, lalu berhenti
 3. Cocokkan setiap alamat di `plcs.json` dengan program PLC Anda. Alamat yang salah bisa terlihat seperti sinyal sehat.
 4. Jalankan `npm start`.
 
+### CODESYS Control Win
+
+1. Tambahkan **Symbol configuration** dengan dukungan OPC UA ke proyek Anda. Beri akses baca pada delapan variabel yang tercantum di `plcs.json`, lalu build dan download. [publish_symbols.py](codesys/publish_symbols.py) melakukannya pada salinan proyek contoh dan membuat boot application secara offline.
+2. Jika port 4840 sudah dipakai server OPC UA lain, atur `NetworkPort` di bagian `[CmpOPCUAServer]` pada `CODESYSControl.cfg`, lalu isi angka yang sama untuk `CODESYS_PORT` di `.env`.
+3. Jika HMI menampilkan **The PLC refused the login**, runtime tidak menerima klien anonim. Ini perilaku bawaan CODESYS 3.5.21. Flow ini belum bisa login dengan nama pengguna. Pada runtime uji yang terpisah, `SECURITY.UserMgmtEnforce=NO` di bagian `[CmpUserMgr]` membuka aksesnya. Pengaturan ini juga menghapus login untuk pemrograman, jadi jangan dipakai di jaringan pabrik.
+
 HMI hanya bisa dibuka dari komputer ini. Untuk membukanya di jaringan, isi `HMI_BIND`, `HMI_USER`, dan `HMI_PASSWORD_HASH` di `.env`; tanpa login, HMI menolak dijalankan. Login dikirim lewat HTTP biasa, jadi pasang proxy HTTPS di depannya. Isi `HMI_EDITOR=0` di komputer operator.
 
 Untuk mengubah alamat atau halaman, sunting `plcs.json`, `src/engine.js`, atau `src/ui`, lalu jalankan `npm run build`. Perubahan yang Anda deploy lewat editor flow akan tertimpa oleh build berikutnya.
@@ -69,7 +75,8 @@ Untuk mengubah alamat atau halaman, sunting `plcs.json`, `src/engine.js`, atau `
 
 - `npm test` menjalankan Node-RED dengan flow yang diterbitkan dan membaca kelima protokol lewat node PLC asli. Tes ini memeriksa setiap bit status, urutan start, trip karena guard, dan pemulihan setelah jaringan putus. Tes ini lulus di Windows dengan Node.js 24.15 dan di Linux (WSL) dengan Node.js 22.22.
 - Halaman diperiksa di Chromium pada lebar 1600 px dan 390 px.
-- **Belum diuji:** PLC sungguhan, simulator vendor, modul Ethernet, dan gateway. Simulator di `sim/` hanya melayani permintaan baca yang dipakai di sini.
+- **CODESYS Control Win V3 x64 3.5.21.0**, 27 Desember 2026: HMI membaca runtime asli yang menjalankan [contoh 01](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/codesys/01-digital-interlock) lewat OPC UA. Status yang tampil dan kedelapan variabel cocok dengan runtime dalam 14 langkah, termasuk jeda start 3 detik, trip karena guard dan E-stop, serta tidak ada restart saat Start ditahan. Setelah runtime dimatikan, HMI menampilkan **No data** dan tersambung lagi 6 detik setelah runtime hidup. Ulangi dengan [check-live.mjs](codesys/check-live.mjs).
+- **Belum diuji:** hardware PLC, empat merek lain di luar simulator, modul Ethernet, dan gateway. Simulator di `sim/` hanya melayani permintaan baca yang dipakai di sini.
 
 ## Batasan
 

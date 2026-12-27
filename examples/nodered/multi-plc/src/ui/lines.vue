@@ -134,7 +134,7 @@ export default {
 .hmi-card-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
 .hmi-card-head small, .hmi-reason { color: var(--dim); }
 .hmi-state { font-size: 26px; font-weight: 600; line-height: 1.2; }
-.hmi-state small { font-size: 18px; font-variant-numeric: tabular-nums; }
+.hmi-state small { margin-left: 8px; font-size: 18px; font-variant-numeric: tabular-nums; }
 .hmi-reason { min-height: 1.4em; }
 .hmi :is(.fault, .offline) .hmi-state, .hmi-next:is(.fault, .offline) strong { color: var(--p1); }
 .hmi .blocked .hmi-state, .hmi-next:is(.blocked, .release) strong, .hmi .release .hmi-state { color: var(--p2); }
