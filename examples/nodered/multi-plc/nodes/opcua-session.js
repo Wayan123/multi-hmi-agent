@@ -77,23 +77,27 @@ async function findServer (endpoint, thumbprint, clientCertificateManager) {
 /** Connect and log in. Without a user the connection is anonymous and not encrypted, as a test runtime allows. */
 async function connect ({ endpoint, user, password, thumbprint = '', pkiFolder }) {
   const clientCertificateManager = new OPCUACertificateManager({ rootFolder: pkiFolder, automaticallyAcceptUnknownCertificate: false })
-  await clientCertificateManager.initialize()
-  let security = { securityMode: MessageSecurityMode.None, securityPolicy: SecurityPolicy.None }
-  let identity = { type: UserTokenType.Anonymous }
-  if (user) {
-    const server = await findServer(endpoint, thumbprint, clientCertificateManager)
-    await clientCertificateManager.trustCertificate(server.serverCertificate)
-    security = { securityMode: MessageSecurityMode.SignAndEncrypt, ...server }
-    identity = { type: UserTokenType.UserName, userName: user, password }
+  let client
+  async function close () {
+    if (client) await limit(client.disconnect(), 'Disconnect').catch(() => {})
+    await clientCertificateManager.dispose() // stops its folder watchers
   }
-  const client = OPCUAClient.create({ ...settings, ...security, clientCertificateManager })
-  const close = () => limit(client.disconnect(), 'Disconnect').catch(() => {})
   try {
+    await clientCertificateManager.initialize()
+    let security = { securityMode: MessageSecurityMode.None, securityPolicy: SecurityPolicy.None }
+    let identity = { type: UserTokenType.Anonymous }
+    if (user) {
+      const server = await findServer(endpoint, thumbprint, clientCertificateManager)
+      await clientCertificateManager.trustCertificate(server.serverCertificate)
+      security = { securityMode: MessageSecurityMode.SignAndEncrypt, ...server }
+      identity = { type: UserTokenType.UserName, userName: user, password }
+    }
+    client = OPCUAClient.create({ ...settings, ...security, clientCertificateManager })
     await limit(client.connect(endpoint), 'Connection')
     return { session: await limit(client.createSession(identity), 'Login'), close }
   } catch (error) {
     await close()
-    throw explain(error, user)
+    throw error instanceof Problem ? error : explain(error, user)
   }
 }
 
