@@ -6,7 +6,7 @@ concrete `fix`, so an agent can apply it and check again.
 
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict
 
 from .model import Item, Screen
 
@@ -71,8 +71,16 @@ def check_screen(screen: Screen, thresholds: dict | None = None) -> dict:
     items = screen.items
     measured = [i for i, item in enumerate(items) if items[i].measured]
 
-    for i in measured:
-        item = items[i]
+    for i, item in enumerate(items):
+        if (item.role in NEEDS_BINDING or item.writes) and not item.binding:
+            use = "write" if item.writes else "show"
+            warnings.append(_issue(
+                "unbound", [item.name], f"{item.role} {item.name} has no tag or address",
+                f"bind it to the tag it should {use}, or delete it",
+            ))
+        if not item.measured:
+            continue
+
         if (item.left < 0 or item.top < 0
                 or item.right > screen.width + 0.5 or item.bottom > screen.height + 0.5):
             errors.append(_issue(
@@ -97,12 +105,6 @@ def check_screen(screen: Screen, thresholds: dict | None = None) -> dict:
                     f"{item.name} is {item.height:.0f} px high",
                     f"use at least {t['min_field']} px height, {t['min_touch']} px if the operator types into it",
                 ))
-
-        if item.role in NEEDS_BINDING and not item.binding:
-            warnings.append(_issue(
-                "unbound", [item.name], f"{item.role} {item.name} has no tag or address",
-                "bind it to the tag it should show, or delete it",
-            ))
 
         if item.text and item.fore_color is not None:
             backdrop = _backdrop(i, items, screen)
@@ -151,21 +153,53 @@ def check_screen(screen: Screen, thresholds: dict | None = None) -> dict:
         "size": [screen.width, screen.height],
         "item_count": len(items),
         "unmeasured_items": [item.name for item in items if not item.measured],
+        # No touch-target, overlap or binding rule applies to a type the reader does not know.
+        "unclassified_items": [{"name": item.name, "vendor_type": item.vendor_type}
+                               for item in items if item.role == "other"],
         "verdict": "fail" if errors else "pass",
         "errors": errors,
         "warnings": warnings,
     }
 
 
-def check_project(screens: list[Screen], thresholds: dict | None = None) -> dict:
+def _shared_bindings(screens: list[Screen]) -> list[dict]:
+    """Tags written by several buttons. Usually intended (START on every screen), so information only."""
+    buttons = defaultdict(list)
+    for screen in screens:
+        for item in screen.items:
+            if item.writes and item.binding:
+                buttons[item.binding].append({"screen": screen.name, "name": item.name})
+    return [{"binding": tag, "buttons": users} for tag, users in buttons.items() if len(users) > 1]
+
+
+def check_project(screens: list[Screen], thresholds: dict | None = None, missing: list[str] | None = None) -> dict:
+    """`missing` names screen files the project refers to but the reader could not read."""
     reports = [check_screen(s, thresholds) for s in screens]
     failing = [r["screen"] for r in reports if r["verdict"] == "fail"]
+    errors = [_issue("missing_screen", [name], f"screen file {name} was not read, so it was not checked",
+                     "restore the file inside the project folder or remove its reference")
+              for name in missing or []]
+    if not screens and not errors:
+        errors.append(_issue("no_screens", [], "the project has no screens, so nothing was checked",
+                             "check the path, or add or export a screen in the vendor editor"))
+
+    actions = [issue["fix"] for issue in errors[:1]]
+    if failing:
+        actions.append(f"fix the errors on {', '.join(failing)} in the vendor editor")
+    if actions:
+        next_action = "; ".join(actions) + ", then check again"
+    else:
+        next_action = "all screens pass; warnings are advice"
+        partial = sum(len(r["unmeasured_items"]) + len(r["unclassified_items"]) for r in reports)
+        if partial:
+            next_action += "; some items were not fully checked, see unmeasured_items and unclassified_items"
     return {
-        "verdict": "fail" if failing else "pass",
+        "verdict": "fail" if actions else "pass",
         "screen_count": len(reports),
-        "error_count": sum(len(r["errors"]) for r in reports),
+        "error_count": len(errors) + sum(len(r["errors"]) for r in reports),
         "warning_count": sum(len(r["warnings"]) for r in reports),
-        "next_action": (f"fix the errors on {', '.join(failing)} in the vendor editor, then check again"
-                        if failing else "all screens pass; warnings are advice"),
+        "next_action": next_action,
+        "errors": errors,
+        "shared_bindings": _shared_bindings(screens),
         "screens": reports,
     }

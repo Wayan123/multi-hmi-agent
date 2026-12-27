@@ -6,7 +6,9 @@ Expected values were read by hand from the XML.
 
 from pathlib import Path
 import sys
+import tempfile
 import unittest
+from xml.sax.saxutils import escape
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -88,6 +90,48 @@ class OmronNbAdapterTests(unittest.TestCase):
     def test_reading_the_screen_file_directly_gives_the_same_windows(self):
         direct = read_project(OMRON / "HMI0" / "HMI0.whe")
         self.assertEqual([s.name for s in direct.screens], [s.name for s in self.project.screens])
+
+
+class SyntheticProjectTests(unittest.TestCase):
+    """Minimal files with the element names seen in real projects; no vendor software needed."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+
+    def write(self, name, text):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def test_omron_reports_screen_files_it_could_not_read(self):
+        self.write("HMI0/HMI0.whe", '<?xml version="1.0"?><HMI><Window Name="W"><Parts>'
+                   '<Part Name="SB" Type="Set Bit"/><Part Name="FK" Type="Function Key"/></Parts></Window></HMI>')
+        path = self.write("p.nbp", '<NBProject><HMI URL=".\\HMI0\\HMI0.whe"/><HMI URL=".\\HMI1\\HMI1.whe"/>'
+                                   '<HMI URL="..\\other.whe"/></NBProject>')
+        project = read_project(path)
+        self.assertEqual([s.name for s in project.screens], ["W"])
+        self.assertEqual(project.missing_screens, [".\\HMI1\\HMI1.whe", "..\\other.whe"])
+        self.assertEqual([(i.name, i.writes, i.binding) for i in project.screens[0].items],
+                         [("SB", True, None), ("FK", False, None)])
+
+    def test_haiwell_switch_binding_is_the_tag_it_writes(self):
+        symbols = "".join(f'<g sym-type="{kind}" id="{name}" {attrs}/>' for name, kind, attrs in [
+            ("ok", "BitSw", 'LockVar="$Sim.Lock" WrtVar="$Sim.Start"'),
+            ("locked", "BitSw", 'LockVar="$Sim.Lock" WrtVar=""'),
+            ("direct", "WordSw", 'WrtVar="" WrtVar-UseAddr="true"'),
+            ("page", "WinOpBtn", 'LockVar=""')])
+        document = escape(f'<svg xmlns="http://www.w3.org/2000/svg">{symbols}</svg>')
+        path = self.write("s.hwExport", "<HwExportModel><Windows><DicWinAndDoc><SerializableDictionary><value>"
+                          "<WindowAndDocumentModel><Window><Name>S</Name><Width>800</Width><Height>480</Height></Window>"
+                          f"<WindowDocument><Document>{document}</Document></WindowDocument></WindowAndDocumentModel>"
+                          "</value></SerializableDictionary></DicWinAndDoc></Windows></HwExportModel>")
+        items = read_project(path).screens[0].items
+        self.assertEqual([(i.name, i.writes, i.binding) for i in items],
+                         [("ok", True, "$Sim.Start"), ("locked", True, None),
+                          ("direct", False, None), ("page", False, None)])
 
 
 class BackendSelectionTests(unittest.TestCase):

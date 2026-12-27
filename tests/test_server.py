@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -105,6 +106,24 @@ class McpServerTests(unittest.TestCase):
         self.assertEqual(report["backend"], "omron-nb")
         self.assertEqual([s["screen"] for s in report["screens"]], ["Check3"])
         self.assertIn(report["verdict"], ("pass", "fail"))
+
+    def test_unread_screen_file_fails_unless_another_screen_is_selected(self):
+        self.handshake()
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "A.whe").write_text('<?xml version="1.0"?><HMI><Window Name="A"/></HMI>', encoding="utf-8")
+            path = root / "p.nbp"
+            path.write_text('<NBProject><HMI URL=".\\A.whe"/><HMI URL=".\\B.whe"/></NBProject>', encoding="utf-8")
+
+            def check(**extra):
+                arguments = {"path": str(path), "render": False, **extra}
+                return self.rpc("tools/call", {"name": "hmi_check_layout", "arguments": arguments})["result"]["structuredContent"]
+
+            report = check()
+            self.assertEqual((report["verdict"], report["errors"][0]["items"]), ("fail", [".\\B.whe"]))
+            selected = check(screen="A")
+            self.assertEqual((selected["verdict"], selected["errors"]), ("pass", []))
+            self.assertIn("B.whe", selected["notes"][0])
 
     def test_missing_file_is_a_tool_error_not_a_crash(self):
         self.handshake()

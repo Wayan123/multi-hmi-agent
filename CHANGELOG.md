@@ -32,6 +32,11 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 - `ROADMAP.md`.
 - CI checks core MCP on Python 3.10, runs both suites on Ubuntu and Windows with Python 3.11 and 3.13, and scans history with Gitleaks. The graphics extra requires Python 3.11+ and Pillow 13+.
 
+### Fixed
+- `hmi_check_layout` no longer passes a project it could not check. A project without screens, or with screen files that are missing or outside its folder, now fails with `no_screens` or `missing_screen`. Selecting one `screen` still checks only that screen.
+- Warn about switches without a tag or address (`Set Bit`, `Set Word` and `Multi-State Set` in NB-Designer; `BitSw`, `WordSw`, `MutiSw` and `SlideSwitch` in Haiwell) and about unbound lamps, fields and displays whose size could not be read. A lock tag no longer counts as the binding of a Haiwell switch.
+- List items of unknown types in `unclassified_items` and mention them in `next_action`, because touch size, overlap and binding are not checked for them. `shared_bindings` lists tags written by several buttons, for information only.
+
 ### Changed
 - Analisis ulang: manifest editor meminta `requireAdministrator`; inilah penyebab High integrity. Tidak ada jalur medium resmi.
 - Generator `.hwExport` ditunda sampai ada ekspor seed dari editor; prosedur di `docs/operations/haiwell-path-a-import.md`.
