@@ -40,6 +40,41 @@ test('a list that cannot be trusted is refused with the reason', () => {
   assert.throws(() => buildSignals({ siemens: list([['A', 'State.A', 'BOOL']]) }), /none of the signals can be read.*optimized data blocks/)
 })
 
+test('a scale turns raw values into the shown value, and marks a raw value outside its range', () => {
+  const header = 'signal,address,type,unit,factor,offset,raw_min,raw_max,value_min,value_max\n'
+  const cases = [ // columns after the address, then raw values with the shown value, decimals and range
+    ['INT,°C,0.1,,,,,', 1, [[-235, -23.5], [0, 0], [32767, 3276.7]]],
+    ['INT,°C,0.1,-40,,,,', 1, [[400, 0], [399, -0.1]]],
+    ['INT,°C,,-273.15,,,,', 2, [[300, 26.85]]],
+    ['REAL,bar,2,,,,,', 2, [[1.234, 2.47]]],
+    ['INT,%,,,0,27648,0,100', 1, [[0, 0], [13824, 50], [27648, 100], [27649, 100, 'above'], [32767, 118.5, 'above'], [-1, 0, 'below']]],
+    ['INT,bar,,,0,6000,0,1', 3, [[3001, 0.5], [3006, 0.501]]],
+    ['UINT,mm,,,0,100,0,100', 0, [[42, 42]]],
+    ['INT,m,,,0,1000,10,0', 2, [[1000, 0], [250, 7.5]]] // reversed
+  ]
+  for (const [columns, decimals, values] of cases) {
+    const [signal] = parseSignals(`${header}A,D1,${columns}`)
+    assert.equal(signal.scale.decimals, decimals, columns)
+    for (const [raw, value, range = null] of values) {
+      const state = {}
+      sample(state, 'x', { s0: raw }, {}, 1)
+      const [shown] = view(state, [{ id: 'x', signals: [{ ...signal, key: 's0' }] }], 1).plcs[0].signals
+      assert.deepEqual([shown.value, shown.raw, shown.range], [value, raw, range], `${columns}: ${raw}`)
+    }
+  }
+  assert.equal('scale' in parseSignals(`${header}A,D1,INT,°C,,,,,,`)[0], false)
+  const refuses = (columns, reason) => assert.throws(() => parseSignals(`${header}Level,D1,${columns}`), error => error.message.startsWith('Signal Level: ') && reason.test(error.message), columns)
+  refuses('INT,,,,0,27648,0,', /also needs value_max/)
+  refuses('INT,,0.1,,0,27648,0,100', /not both/)
+  refuses('INT,,"0,1",,,,,', /factor must be a number such as 0.1, not 0,1/)
+  refuses('INT,,0,,,,,', /must not be 0/)
+  refuses('INT,,,,100,0,0,100', /swap value_min/)
+  refuses('INT,,,,0,100,5,5', /must differ/)
+  refuses('INT,,,,0,65535,0,100', /does not fit the type INT/)
+  refuses('BOOL,,0.1,,,,,', /BOOL cannot have a scale/)
+  refuses('INT,0.1 degC,0.1,,,,,', /already has a factor/)
+})
+
 test('an address the PLC cannot have, or a type that does not fit it, is not read', () => {
   const refuses = (id, address, type, reason) => assert.throws(() => parseAddress(plc(id), address, type), reason, `${id} ${address} ${type}`)
   refuses('siemens', 'IW96', 'DINT', /different sizes/)
@@ -183,6 +218,7 @@ test('every protocol returns exact values through Node-RED, and names each addre
     await serveOpcua(memories.twincat, ports.twincat, { nodePrefix: plc('twincat').nodePrefix, tags: { a: 'Run', b: 'Count', c: 'Speed' }, types: { b: 'Int16', c: 'Float' } }, data)
   ]
   const lists = Object.fromEntries(Object.entries(cases).map(([id, rows]) => [id, list([...rows.map(([a, t], i) => [`${id}${i}`, a, t]), [`refused`, ...(refused[id] || ['NotPublished', 'BOOL'])]])]))
+  lists.siemens.find(s => s.address === '%IW96').scale = parseSignals('signal,address,type,factor\nA,IW96,INT,0.1')[0].scale
   const flows = path.join(data, 'live.json')
   writeFileSync(flows, JSON.stringify(buildSignals(lists).nodes))
   const clean = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(HMI|CODESYS|SYSMAC|TWINCAT)_/.test(name)))
@@ -202,8 +238,9 @@ test('every protocol returns exact values through Node-RED, and names each addre
     const bad = p => p.signals.find(s => s.name === 'refused')
     const seen = await until(all => Object.values(all).every(p => p.live))
     for (const [id, rows] of Object.entries(cases)) {
-      assert.deepEqual(seen[id].signals.filter(s => s.name !== 'refused').map(s => [s.address, s.value]), rows.map(([a, , v]) => [a, v]), id)
+      assert.deepEqual(seen[id].signals.filter(s => s.name !== 'refused').map(s => [s.address, s.raw ?? s.value]), rows.map(([a, , v]) => [a, v]), id)
     }
+    assert.equal(seen.siemens.signals.find(s => s.address === '%IW96').value, -123.4)
     for (const [id, [, , , reason]] of Object.entries(refused)) assert.deepEqual([bad(seen[id]).value, bad(seen[id]).refused], [null, reason], id)
     assert.deepEqual([bad(seen.twincat).value, /Not published/.test(bad(seen.twincat).refused)], [null, true])
     for (const id of Object.keys(refused)) memories[id].missing.clear() // the program with these addresses is downloaded

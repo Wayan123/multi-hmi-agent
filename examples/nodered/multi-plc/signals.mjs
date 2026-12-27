@@ -11,6 +11,9 @@ import { allPlcs, flowId as id, newFlow, read } from './flow.mjs'
 const MAX_SIGNALS = 500
 const MAX_BYTES = 1024 * 1024
 const COLUMNS = { name: ['signal', 'name'], address: ['reference', 'address'], type: ['data_type', 'type'], role: ['role'], unit: ['unit'], description: ['description', 'meaning'] }
+const RANGE = ['raw_min', 'raw_max', 'value_min', 'value_max']
+for (const key of ['factor', 'offset', ...RANGE]) COLUMNS[key] = [key]
+const LIMITS = { INT: [-32768, 32767], UINT: [0, 65535], WORD: [0, 65535], DINT: [-(2 ** 31), 2 ** 31 - 1], UDINT: [0, 2 ** 32 - 1], DWORD: [0, 2 ** 32 - 1], REAL: [-Infinity, Infinity] }
 
 function csvRows (text) {
   const rows = [[]]
@@ -30,6 +33,38 @@ function csvRows (text) {
   return rows.map(row => row.map(value => value.trim())).filter(row => row.some(Boolean))
 }
 
+/** Scale of one signal: shown value = raw * factor + offset. Undefined without scale columns; an incomplete or doubtful scale is refused. */
+function parseScale (value, type, unit) {
+  const given = {}
+  for (const key of ['factor', 'offset', ...RANGE]) {
+    const text = value(key)
+    if (!text) continue
+    if (!/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(text) || !Number.isFinite(+text)) throw new Error(`${key} must be a number such as 0.1, not ${text}`)
+    given[key] = +text
+  }
+  if (!Object.keys(given).length) return
+  if (!LIMITS[type]) throw new Error(`the data type ${type || '(empty)'} cannot have a scale`)
+  if (/^[\d.]+\s/.test(unit)) throw new Error(`the unit "${unit}" already has a factor. Write only the unit, and the factor in its own column`)
+  const places = n => [0, 1, 2, 3, 4, 5].find(d => +n.toFixed(d) === n) ?? 6
+  const steps = n => Math.max(0, Math.ceil(-Math.log10(Math.abs(n)) - 1e-9)) // decimals that show one raw step
+  if (!RANGE.some(key => key in given)) {
+    const { factor = 1, offset = 0 } = given
+    if (!factor) throw new Error('factor must not be 0')
+    const decimals = Math.min(6, Math.max(Math.min(places(factor), steps(factor) + 1), Math.min(places(offset), 3)))
+    return { factor, offset, decimals: type === 'REAL' ? Math.max(decimals, 2) : decimals }
+  }
+  if ('factor' in given || 'offset' in given) throw new Error('use factor and offset, or the four range columns, not both')
+  const missing = RANGE.filter(key => !(key in given))
+  if (missing.length) throw new Error(`the scale also needs ${missing.join(' and ')}`)
+  const { raw_min: min, raw_max: max, value_min: low, value_max: high } = given
+  if (min >= max) throw new Error('raw_min must be lower than raw_max. To reverse a signal, swap value_min and value_max')
+  if (low === high) throw new Error('value_min and value_max must differ')
+  if (min < LIMITS[type][0] || max > LIMITS[type][1]) throw new Error(`the raw range ${min} to ${max} does not fit the type ${type}`)
+  const factor = (high - low) / (max - min)
+  const digits = Math.min(6, Math.max(0, 3 - Math.floor(Math.log10(Math.abs(high - low))))) // four digits over the whole range
+  return { factor, offset: low - min * factor, decimals: type === 'REAL' ? digits : Math.min(digits, steps(factor)), min, max }
+}
+
 /** Signals of a CSV file with a header row. Needs a name, an address and a data type column. */
 export function parseSignals (text) {
   const [header = [], ...rows] = csvRows(text.replace(/^\uFEFF/, ''))
@@ -46,7 +81,10 @@ export function parseSignals (text) {
     if (names.has(name)) throw new Error(`The signal ${name} is listed twice`)
     names.add(name)
     const role = value('role').toLowerCase()
-    return { name, address: value('address'), type: value('type').toUpperCase(), role: ['input', 'output'].includes(role) ? role : '', unit: value('unit'), description: value('description') }
+    const [type, unit] = [value('type').toUpperCase(), value('unit')]
+    let scale
+    try { scale = parseScale(value, type, unit) } catch (error) { throw new Error(`Signal ${name}: ${error.message}`) }
+    return { name, address: value('address'), type, role: ['input', 'output'].includes(role) ? role : '', unit, description: value('description'), ...(scale && { scale }) }
   })
 }
 
@@ -108,7 +146,7 @@ context.set('state', {})`,
   for (const { plc, signals, driver } of plcs) plcTab(plc, driver, `${plc.protocol}, read only, ${signals.length} signals.\n\n${plc.setup}`)
 
   const report = plcs.map(({ plc, signals, skipped, driver }) => ({
-    id: plc.id, name: plc.name, protocol: plc.protocol, signals: signals.length, reads: driver.reads, skipped,
+    id: plc.id, name: plc.name, protocol: plc.protocol, signals: signals.length, scaled: signals.filter(s => s.scale).length, reads: driver.reads, skipped,
     settings: [plc.hostEnv, plc.portEnv, ...(plc.protocol === 'OPC UA' ? ['USER', 'PASSWORD', 'THUMBPRINT'].map(name => `${plc.id.toUpperCase()}_${name}`) : [])]
   }))
   return { nodes, report }
@@ -130,7 +168,7 @@ function main () {
   if (values.out) writeFileSync(values.out, JSON.stringify(nodes, null, 2) + '\n', { flag: 'wx' }) // never replaces a file
   if (values.json) return console.log(JSON.stringify({ plcs: report, written: values.out ? path.resolve(values.out) : null }))
   for (const p of report) {
-    console.log(`${p.name}: ${p.signals} signals in ${p.reads} reads. Settings in .env: ${p.settings.join(', ')}`)
+    console.log(`${p.name}: ${p.signals} signals in ${p.reads} reads, ${p.scaled} with a scale. Settings in .env: ${p.settings.join(', ')}`)
     for (const s of p.skipped) console.log(`  not read: ${s.name} (${s.address}): ${s.reason}`)
   }
   console.log(values.out ? `Written: ${values.out}. Set HMI_SIMULATOR=0 and HMI_FLOWS=${values.out} in .env, then run: npm start` : 'Preview only. Add --out <new file> to write the flows.')

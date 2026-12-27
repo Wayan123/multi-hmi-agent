@@ -13,8 +13,8 @@
           <h3>{{ g.title }}</h3>
           <dl>
             <div v-for="s in g.signals" :key="s.name" :class="{ on: s.value === true, none: s.value === null }">
-              <dt>{{ s.name }}<small>{{ s.address }}<template v-if="s.description"> · {{ s.description }}</template></small><small v-if="s.refused" class="sig-why">{{ s.refused }}</small></dt>
-              <dd>{{ text(s) }}</dd>
+              <dt>{{ s.name }}<small>{{ s.address }}<template v-if="s.description"> · {{ s.description }}</template></small><small v-if="s.range" class="sig-why">Raw value {{ s.range }} the range {{ s.scale.min }} to {{ s.scale.max }}</small><small v-if="s.refused" class="sig-why">{{ s.refused }}</small></dt>
+              <dd>{{ text(s) }}<small v-if="s.raw !== undefined">raw {{ raw(s) }}</small></dd>
             </div>
           </dl>
         </template>
@@ -41,10 +41,12 @@ export default {
         .map(([title, role]) => ({ title, signals: found.filter(s => s.role === role) }))
         .filter(g => g.signals.length)
     },
+    raw: s => s.type === 'REAL' ? +s.raw.toPrecision(7) : s.raw,
     text (s) {
       if (s.value === null) return s.refused ? 'Refused' : 'No data'
       if (typeof s.value === 'boolean') return s.value ? 'On' : 'Off'
-      return `${s.type === 'REAL' ? +s.value.toPrecision(7) : s.value}${s.unit ? ' ' + s.unit : ''}`
+      const value = s.scale ? s.value.toFixed(s.scale.decimals) : s.type === 'REAL' ? +s.value.toPrecision(7) : s.value
+      return `${value}${s.unit ? ' ' + s.unit : ''}`
     }
   }
 }
@@ -64,7 +66,8 @@ export default {
 .sig dl div { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 48px; padding: 6px 0; border-bottom: 1px solid #2b3036; }
 .sig dt { min-width: 0; overflow-wrap: anywhere; } .sig dt small { display: block; font-size: 13px; color: #a3abb3; }
 .sig .sig-why, .sig dt .sig-why { color: #f0b429; }
-.sig dd { margin: 0; flex: none; padding: 2px 10px; border: 1px solid transparent; border-radius: 4px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sig dd { margin: 0; flex: none; padding: 2px 10px; border: 1px solid transparent; border-radius: 4px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.sig dd small { display: block; font-size: 13px; font-weight: 400; color: #a3abb3; }
 .sig .on dd { background: #f4f6f8; color: #111; } .sig .none dd { color: #a3abb3; font-weight: 400; }
 .sig summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; text-decoration: underline; } .sig ul { margin: 0; padding-left: 20px; }
 .sig :is(input, summary):focus-visible { outline: 3px solid #8ab4d8; outline-offset: 2px; }
