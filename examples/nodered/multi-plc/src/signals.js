@@ -31,7 +31,13 @@ function view (state, configs, now) {
       ...config, live, age: at ? now - at : null,
       reason: live ? null : cause.reason,
       action: live ? null : cause.action,
-      signals: signals.map(({ key, ...signal }) => ({ ...signal, ...scaled(live && usable(values[key]) ? values[key] : null, signal.scale), refused: (live && refused[key]) || null }))
+      signals: signals.map(({ key, validKey, ...signal }) => {
+        const raw = live && usable(values[key]) ? values[key] : null
+        const shown = { ...signal, ...scaled(raw, signal.scale), refused: (live && refused[key]) || null }
+        if (!validKey || raw === null || values[validKey] === true) return shown
+        // Off, refused or not read: only a valid signal that is On confirms the value.
+        return { ...shown, value: null, range: null, raw: typeof raw === 'number' ? raw : undefined, invalid: values[validKey] === false ? `${signal.valid} is off` : `${signal.valid} could not be read` }
+      })
     }
   })
   return { now, plcs }

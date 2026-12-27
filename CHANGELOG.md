@@ -5,6 +5,7 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 ## [Unreleased]
 
 ### Added
+- Hide a value on the Node-RED signal page while the PLC says it is not valid. Name the validity bit in the column `valid_signal`. See [Hide values that are not valid](examples/nodered/multi-plc/README.md#hide-values-that-are-not-valid).
 - Show signals in real units on the Node-RED signal page, with a factor and offset or a raw and value range in the signal list. The raw value stays visible, and a raw value outside its range is marked. See [Show values in real units](examples/nodered/multi-plc/README.md#show-values-in-real-units).
 
 ## [0.1.0] - 2026-12-27

@@ -10,7 +10,7 @@ import { allPlcs, flowId as id, newFlow, read } from './flow.mjs'
 
 const MAX_SIGNALS = 500
 const MAX_BYTES = 1024 * 1024
-const COLUMNS = { name: ['signal', 'name'], address: ['reference', 'address'], type: ['data_type', 'type'], role: ['role'], unit: ['unit'], description: ['description', 'meaning'] }
+const COLUMNS = { name: ['signal', 'name'], address: ['reference', 'address'], type: ['data_type', 'type'], role: ['role'], unit: ['unit'], description: ['description', 'meaning'], valid: ['valid_signal'] }
 const RANGE = ['raw_min', 'raw_max', 'value_min', 'value_max']
 for (const key of ['factor', 'offset', ...RANGE]) COLUMNS[key] = [key]
 const LIMITS = { INT: [-32768, 32767], UINT: [0, 65535], WORD: [0, 65535], DINT: [-(2 ** 31), 2 ** 31 - 1], UDINT: [0, 2 ** 32 - 1], DWORD: [0, 2 ** 32 - 1], REAL: [-Infinity, Infinity] }
@@ -74,7 +74,7 @@ export function parseSignals (text) {
   if (!rows.length) throw new Error('The list has no signals')
   if (rows.length > MAX_SIGNALS) throw new Error(`The list has ${rows.length} signals; the limit is ${MAX_SIGNALS}`)
   const names = new Set()
-  return rows.map((row, i) => {
+  const signals = rows.map((row, i) => {
     const value = key => row[at[key]] || ''
     const name = value('name')
     if (!name) throw new Error(`Signal ${i + 1} has no name`)
@@ -84,8 +84,14 @@ export function parseSignals (text) {
     const [type, unit] = [value('type').toUpperCase(), value('unit')]
     let scale
     try { scale = parseScale(value, type, unit) } catch (error) { throw new Error(`Signal ${name}: ${error.message}`) }
-    return { name, address: value('address'), type, role: ['input', 'output'].includes(role) ? role : '', unit, description: value('description'), ...(scale && { scale }) }
+    return { name, address: value('address'), type, role: ['input', 'output'].includes(role) ? role : '', unit, description: value('description'), ...(scale && { scale }), ...(value('valid') && { valid: value('valid') }) }
   })
+  for (const { name, valid } of signals) {
+    if (!valid) continue
+    if (valid === name) throw new Error(`Signal ${name}: valid_signal must name another signal`)
+    if (signals.find(s => s.name === valid)?.type !== 'BOOL') throw new Error(`Signal ${name}: valid_signal ${valid} is not a BOOL signal of this list`)
+  }
+  return signals
 }
 
 /** Flows and a report for { <plc id>: signals }. A signal the protocol cannot read is reported, never guessed. */
@@ -94,7 +100,7 @@ export function buildSignals (lists) {
   const unknown = Object.keys(lists).filter(key => !all.some(p => p.id === key))
   if (unknown.length || !Object.keys(lists).length) throw new Error(`Unknown PLC: ${unknown.join(', ') || '(none given)'}. Choose from ${all.map(p => p.id).join(', ')}`)
   const plcs = all.filter(p => Object.hasOwn(lists, p.id)).map(plc => {
-    const signals = []
+    let signals = []
     const skipped = []
     lists[plc.id].forEach((signal, i) => {
       // Some lists give a symbol and an address, for example "State.Enabled / %I0.0". Use the first one this PLC can read.
@@ -108,6 +114,13 @@ export function buildSignals (lists) {
       }
       skipped.push({ name: signal.name, address: signal.address, reason: reasons.at(-1) })
     })
+    // Without its valid signal, a value cannot be trusted. Do not show it.
+    const keys = new Map(signals.map(s => [s.name, s.key]))
+    signals = signals.filter(s => {
+      if (!s.valid || keys.has(s.valid)) return true
+      skipped.push({ name: s.name, address: s.address, reason: `its valid signal ${s.valid} cannot be read` })
+      return false
+    }).map(s => s.valid ? { ...s, validKey: keys.get(s.valid) } : s)
     if (!signals.length) throw new Error(`${plc.name}: none of the signals can be read. ${skipped[0].name} (${skipped[0].address}): ${skipped[0].reason}`)
     let driver
     try { driver = reader(plc, signals, { partial: true }) } catch (error) { throw new Error(`${plc.name}: ${error.message}`) }
@@ -146,7 +159,7 @@ context.set('state', {})`,
   for (const { plc, signals, driver } of plcs) plcTab(plc, driver, `${plc.protocol}, read only, ${signals.length} signals.\n\n${plc.setup}`)
 
   const report = plcs.map(({ plc, signals, skipped, driver }) => ({
-    id: plc.id, name: plc.name, protocol: plc.protocol, signals: signals.length, scaled: signals.filter(s => s.scale).length, reads: driver.reads, skipped,
+    id: plc.id, name: plc.name, protocol: plc.protocol, signals: signals.length, scaled: signals.filter(s => s.scale).length, validated: signals.filter(s => s.valid).length, reads: driver.reads, skipped,
     settings: [plc.hostEnv, plc.portEnv, ...(plc.protocol === 'OPC UA' ? ['USER', 'PASSWORD', 'THUMBPRINT'].map(name => `${plc.id.toUpperCase()}_${name}`) : [])]
   }))
   return { nodes, report }
@@ -168,7 +181,7 @@ function main () {
   if (values.out) writeFileSync(values.out, JSON.stringify(nodes, null, 2) + '\n', { flag: 'wx' }) // never replaces a file
   if (values.json) return console.log(JSON.stringify({ plcs: report, written: values.out ? path.resolve(values.out) : null }))
   for (const p of report) {
-    console.log(`${p.name}: ${p.signals} signals in ${p.reads} reads, ${p.scaled} with a scale. Settings in .env: ${p.settings.join(', ')}`)
+    console.log(`${p.name}: ${p.signals} signals in ${p.reads} reads, ${p.scaled} with a scale, ${p.validated} with a valid signal. Settings in .env: ${p.settings.join(', ')}`)
     for (const s of p.skipped) console.log(`  not read: ${s.name} (${s.address}): ${s.reason}`)
   }
   console.log(values.out ? `Written: ${values.out}. Set HMI_SIMULATOR=0 and HMI_FLOWS=${values.out} in .env, then run: npm start` : 'Preview only. Add --out <new file> to write the flows.')
