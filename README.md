@@ -12,7 +12,7 @@ Show PLC values on a read-only web page, inspect HMI screens through the Model C
 
 Kinco, Delta DOPSoft and Mitsubishi GT Designer3 formats are not supported. This is an early release (0.x), so tools and options can still change. A working simulation is not proof of safe machine behavior.
 
-**Node-RED:** [One web HMI for seven PLCs](examples/nodered/multi-plc/README.md) (Siemens, two Omron families, Mitsubishi, Delta, CODESYS and Beckhoff). It reads only. You can also [show your own signals](examples/nodered/multi-plc/README.md#show-your-own-signals) from a CSV list, by command or with the MCP tool `nodered_build_flows`. It was checked against a CODESYS Control Win runtime, a TwinCAT usermode runtime and the included simulators, not against PLC hardware.
+**Node-RED:** [One web HMI for seven PLCs](examples/nodered/multi-plc/README.md) (Siemens, two Omron families, Mitsubishi, Delta, CODESYS and Beckhoff). It reads only. You can also [show your own signals](examples/nodered/multi-plc/README.md#show-your-own-signals) from a CSV list, by command or with the MCP tool `nodered_build_flows`. It can show them in real units and hide values that the PLC marks as not valid. It was checked against a CODESYS Control Win runtime, a TwinCAT usermode runtime and the included simulators, not against PLC hardware.
 
 To try it without a PLC, install Node.js 22.9 or later and run this in `examples/nodered/multi-plc`. Then open <http://127.0.0.1:1880/dashboard/lines>.
 
