@@ -13,7 +13,7 @@
           <h3>{{ g.title }}</h3>
           <dl>
             <div v-for="s in g.signals" :key="s.name" :class="{ on: s.value === true, none: s.value === null }">
-              <dt>{{ s.name }}<small>{{ s.address }}<template v-if="s.description"> · {{ s.description }}</template></small><small v-if="s.range" class="sig-why">Raw value {{ s.range }} the range {{ s.scale.min }} to {{ s.scale.max }}</small><small v-if="s.refused" class="sig-why">{{ s.refused }}</small></dt>
+              <dt>{{ s.name }}<small>{{ s.address }}<template v-if="s.description"> · {{ s.description }}</template></small><small v-if="s.range" class="sig-why">Raw value {{ s.range }} the range {{ s.scale.min }} to {{ s.scale.max }}</small><small v-if="s.refused || s.invalid" class="sig-why">{{ s.refused || s.invalid }}</small></dt>
               <dd>{{ text(s) }}<small v-if="s.raw !== undefined">raw {{ raw(s) }}</small></dd>
             </div>
           </dl>
@@ -36,14 +36,14 @@ export default {
     refused: plc => plc.signals.filter(s => s.refused).length,
     groups (plc) {
       const wanted = this.find.toLowerCase()
-      const found = plc.signals.filter(s => `${s.name} ${s.address} ${s.description} ${s.refused ? 'refused ' + s.refused : ''}`.toLowerCase().includes(wanted))
+      const found = plc.signals.filter(s => `${s.name} ${s.address} ${s.description} ${s.refused ? 'refused ' + s.refused : ''} ${s.invalid ? 'not valid ' + s.invalid : ''}`.toLowerCase().includes(wanted))
       return [['Inputs', 'input'], ['Outputs', 'output'], [plc.signals.some(s => s.role) ? 'Other signals' : 'Signals', '']]
         .map(([title, role]) => ({ title, signals: found.filter(s => s.role === role) }))
         .filter(g => g.signals.length)
     },
     raw: s => s.type === 'REAL' ? +s.raw.toPrecision(7) : s.raw,
     text (s) {
-      if (s.value === null) return s.refused ? 'Refused' : 'No data'
+      if (s.value === null) return s.refused ? 'Refused' : s.invalid ? 'Not valid' : 'No data'
       if (typeof s.value === 'boolean') return s.value ? 'On' : 'Off'
       const value = s.scale ? s.value.toFixed(s.scale.decimals) : s.type === 'REAL' ? +s.value.toPrecision(7) : s.value
       return `${value}${s.unit ? ' ' + s.unit : ''}`

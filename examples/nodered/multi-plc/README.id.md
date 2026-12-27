@@ -179,10 +179,25 @@ Level tangki,D102,INT,%,,0,27648,0,100
 - Tulis angka dengan titik desimal. Skala yang tidak lengkap, koma desimal, atau satuan seperti `0.1 degC` di samping skala menghentikan pembuatan, dan pesannya menyebut nama sinyalnya.
 - Di `GET /api/signals`, `value` adalah nilai berskala dan `raw` adalah nilai dari PLC.
 
+### Menyembunyikan nilai yang tidak valid
+
+Sebagian program menyediakan bit yang menandakan apakah sebuah nilai bisa dipercaya. Saat sensor bermasalah, nilainya sering dikosongkan menjadi 0, lalu skala 4–20 mA menampilkannya sebagai 4 mA seolah-olah hasil pengukuran. Tulis nama bit itu di `valid_signal`:
+
+```csv
+signal,reference,data_type,unit,raw_min,raw_max,value_min,value_max,valid_signal
+Tekanan,D101,INT,mA,0,6000,4,20,Tekanan valid
+Tekanan valid,W0.01,BOOL,,,,,,
+```
+
+- Selama bit itu mati, halaman menampilkan **Not valid** dan nilai mentahnya, bukan nilai berskala. Hal yang sama berlaku bila bit itu sendiri tidak terbaca.
+- Bit itu harus berupa sinyal `BOOL` di daftar yang sama, dan nyala harus berarti valid.
+- Bila protokol PLC sama sekali tidak bisa membaca bit itu, nilainya tidak dimasukkan ke halaman. Pesan pembuatan menyebut kedua sinyal.
+- Nilai dan bitnya bisa berasal dari permintaan yang berbeda, jadi perubahan bisa terlihat terlambat satu pembaruan (0,5 detik).
+
 ## Yang sudah diuji
 
 - `npm test` menjalankan Node-RED dengan flow yang diterbitkan dan membaca ketujuh PLC lewat node PLC asli. Tes ini memeriksa setiap bit status, urutan start, trip karena guard, dan pemulihan setelah jaringan putus. Tes ini lulus di Windows dengan Node.js 24.15 dan di Linux (WSL) dengan Node.js 22.22.
-- Untuk daftar sinyal, `npm test` juga membaca angka positif dan negatif 16 dan 32 bit, nilai `REAL`, dan alamat oktal lewat Node-RED, dari simulator S7comm, FINS, MC protocol, Modbus TCP, dan OPC UA. Skala diperiksa dengan kedua jenis kolom, terbalik, dan di luar rentang. Simulator juga menolak alamat yang menempel pada alamat yang benar, lalu menerimanya. Belum ada daftar yang dibaca dari PLC sungguhan.
+- Untuk daftar sinyal, `npm test` juga membaca angka positif dan negatif 16 dan 32 bit, nilai `REAL`, dan alamat oktal lewat Node-RED, dari simulator S7comm, FINS, MC protocol, Modbus TCP, dan OPC UA. Skala diperiksa dengan kedua jenis kolom, terbalik, dan di luar rentang, begitu juga nilai dengan sinyal validitas yang nyala, mati, dan tidak terbaca. Simulator juga menolak alamat yang menempel pada alamat yang benar, lalu menerimanya. Belum ada daftar yang dibaca dari PLC sungguhan.
 - Halaman diperiksa di Chromium pada lebar 1600 px dan 390 px.
 - **CODESYS Control Win V3 x64 3.5.21.0**, 27 Desember 2026, dengan user management aktif: HMI login lewat koneksi terenkripsi sebagai user grup **Watch** dan membaca runtime asli yang menjalankan [contoh 01](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/codesys/01-digital-interlock). Status yang tampil dan kedelapan variabel cocok dengan runtime dalam 14 langkah, termasuk jeda start 3 detik, trip karena guard dan E-stop, serta tidak ada restart saat Start ditahan. Runtime menolak semua penulisan oleh user ini. Kata sandi yang salah, sertifikat PLC yang tidak dikenal, dan HMI yang belum dipercaya masing-masing menampilkan pesannya sendiri. HMI tersambung lagi 6 detik setelah runtime yang dimatikan dihidupkan kembali. Ulangi langkahnya dengan [check-live.mjs](check-live.mjs).
 - Pada uji itu, sertifikat dibuat dan dipercaya sebagai berkas di folder runtime, dan user ditambahkan lewat skrip. Langkah Security Screen di atas mengikuti dokumentasi CODESYS dan belum dijalankan.

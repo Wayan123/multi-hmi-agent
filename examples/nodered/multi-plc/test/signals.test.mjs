@@ -75,6 +75,25 @@ test('a scale turns raw values into the shown value, and marks a raw value outsi
   refuses('INT,0.1 degC,0.1,,,,,', /already has a factor/)
 })
 
+test('a value is shown only while its valid signal is on', () => {
+  const rows = 'signal,address,type,unit,factor,valid_signal\nTemp,D100,INT,°C,0.1,Ok\nDoor,W0.02,BOOL,,,Ok\nOk,W0.01,BOOL,,,\n'
+  const list = parseSignals(rows)
+  const { nodes, report } = buildSignals({ omron: list })
+  assert.deepEqual([report[0].signals, report[0].validated], [3, 2])
+  const configs = JSON.parse(/configs = (.*)/.exec(nodes.find(n => n.name === 'Signals' && n.type === 'function').initialize)[1])
+  const show = (values, refused = {}) => { const state = {}; sample(state, 'omron', values, refused, 1); return view(state, configs, 1).plcs[0].signals.map(s => [s.value, s.raw, s.invalid]) }
+  assert.deepEqual(show({ s0: 215, s1: true, s2: true }), [[21.5, 215, undefined], [true, undefined, undefined], [true, undefined, undefined]])
+  assert.deepEqual(show({ s0: 0, s1: true, s2: false }), [[null, 0, 'Ok is off'], [null, undefined, 'Ok is off'], [false, undefined, undefined]])
+  assert.deepEqual(show({ s0: 215, s1: true }, { s2: 'Address range error' })[0], [null, 215, 'Ok could not be read'])
+  assert.deepEqual(show({ s1: true, s2: false }, { s0: 'Address range error' })[0], [null, undefined, undefined]) // refused is the better reason
+
+  const siemens = parseSignals('signal,address,type,valid_signal\nLevel,IW96,INT,Ok\nOk,State.Ok,BOOL,\nMotor,Q0.0,BOOL,\n')
+  assert.deepEqual(buildSignals({ siemens }).report[0].skipped.map(s => s.name), ['Ok', 'Level'])
+  assert.throws(() => parseSignals(rows.replace('0.1,Ok', '0.1,Okay')), /Signal Temp: valid_signal Okay is not a BOOL signal of this list/)
+  assert.throws(() => parseSignals(rows.replace('Ok,W0.01,BOOL', 'Ok,D5,INT')), /not a BOOL signal/)
+  assert.throws(() => parseSignals(rows.replace('BOOL,,,\n', 'BOOL,,,Ok\n')), /must name another signal/)
+})
+
 test('an address the PLC cannot have, or a type that does not fit it, is not read', () => {
   const refuses = (id, address, type, reason) => assert.throws(() => parseAddress(plc(id), address, type), reason, `${id} ${address} ${type}`)
   refuses('siemens', 'IW96', 'DINT', /different sizes/)
@@ -219,6 +238,8 @@ test('every protocol returns exact values through Node-RED, and names each addre
   ]
   const lists = Object.fromEntries(Object.entries(cases).map(([id, rows]) => [id, list([...rows.map(([a, t], i) => [`${id}${i}`, a, t]), [`refused`, ...(refused[id] || ['NotPublished', 'BOOL'])]])]))
   lists.siemens.find(s => s.address === '%IW96').scale = parseSignals('signal,address,type,factor\nA,IW96,INT,0.1')[0].scale
+  Object.assign(lists.omron.find(s => s.address === 'D100'), { valid: 'omron2' }) // W0.02, on
+  Object.assign(lists.omron.find(s => s.address === 'D102'), { valid: 'omron1' }) // W0.01, off
   const flows = path.join(data, 'live.json')
   writeFileSync(flows, JSON.stringify(buildSignals(lists).nodes))
   const clean = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(HMI|CODESYS|SYSMAC|TWINCAT)_/.test(name)))
@@ -241,6 +262,7 @@ test('every protocol returns exact values through Node-RED, and names each addre
       assert.deepEqual(seen[id].signals.filter(s => s.name !== 'refused').map(s => [s.address, s.raw ?? s.value]), rows.map(([a, , v]) => [a, v]), id)
     }
     assert.equal(seen.siemens.signals.find(s => s.address === '%IW96').value, -123.4)
+    assert.deepEqual(['D100', 'D102'].map(a => seen.omron.signals.find(s => s.address === a).value), [-5, null])
     for (const [id, [, , , reason]] of Object.entries(refused)) assert.deepEqual([bad(seen[id]).value, bad(seen[id]).refused], [null, reason], id)
     assert.deepEqual([bad(seen.twincat).value, /Not published/.test(bad(seen.twincat).refused)], [null, true])
     for (const id of Object.keys(refused)) memories[id].missing.clear() // the program with these addresses is downloaded
