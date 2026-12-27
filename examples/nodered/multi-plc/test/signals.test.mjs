@@ -94,6 +94,20 @@ test('a value is shown only while its valid signal is on', () => {
   assert.throws(() => parseSignals(rows.replace('BOOL,,,\n', 'BOOL,,,Ok\n')), /must name another signal/)
 })
 
+test('a valid signal that is off for one update keeps the last confirmed value, and no longer', () => {
+  const configs = [{ id: 'x', signals: [{ key: 's0', name: 'Temp', scale: { factor: 0.1, offset: 0, decimals: 1 }, valid: 'Ok', validKey: 's1' }] }]
+  const state = {}
+  const next = (ms, s0, s1, refused = {}) => { const now = 1e6 + ms; sample(state, 'x', { s0, s1 }, refused, now); const [s] = view(state, configs, now).plcs[0].signals; return [s.value, s.raw, s.invalid] }
+  assert.deepEqual(next(0, 215, false), [null, 215, 'Ok is off']) // nothing was confirmed yet
+  assert.deepEqual(next(500, 215, true), [21.5, 215, undefined])
+  assert.deepEqual(next(1000, 0, false), [21.5, 215, undefined]) // the cleared 0 is not shown
+  assert.deepEqual(next(1500, 0, false), [null, 0, 'Ok is off'])
+  assert.deepEqual(next(2000, 216, true), [21.6, 216, undefined])
+  assert.deepEqual(next(5001, 0, false), [null, 0, 'Ok is off']) // the confirmed value is too old
+  next(5500, 217, true)
+  assert.deepEqual(next(6000, 217, undefined, { s1: 'Address range error' }), [null, 217, 'Ok could not be read'])
+})
+
 test('an address the PLC cannot have, or a type that does not fit it, is not read', () => {
   const refuses = (id, address, type, reason) => assert.throws(() => parseAddress(plc(id), address, type), reason, `${id} ${address} ${type}`)
   refuses('siemens', 'IW96', 'DINT', /different sizes/)
