@@ -4,12 +4,26 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
-Build your signal pages again to get these changes.
+## [0.4.0] - 2026-12-28
+
+Pages built from a signal list now show trends, and a new command compares them with your PLC software. Both were checked with simulators only, not with PLC hardware or a real online monitor.
+
+### Before you update
+- **Build your signal pages again to get trends.** An old page still runs, with its alarms, but without trends. Run `node signals.mjs` with a new file name and change `HMI_FLOWS` in `.env`. Saved alarms and events are kept.
+- Your signal lists need no change. `npm run compare` also works with a page built by 0.3.0.
+
+The Lines page, the screen inspection, and the Weintek and Haiwell tools did not change.
 
 ### Added
-- [Trends](examples/nodered/multi-plc/README.md#trends): flows built from a signal list have a Trends page with the last 10 minutes or hour of up to four signals, their alarm limits, and gaps where there was no valid value. The history is kept in memory and starts again when the HMI restarts.
-- Save the charts of the Trends page as CSV, also with a decimal comma for Excel in regions that use one.
-- [Compare with the PLC software](examples/nodered/multi-plc/README.md#compare-with-the-plc-software): `npm run compare` asks for the values that the online monitor shows, compares them with the HMI, and explains swapped words, a wrong sign and similar mistakes. It can write a receipt.
+- [Trends](examples/nodered/multi-plc/README.md#trends): a page with the last 10 minutes or hour of up to four signals and their alarm limits. Each point covers 5 s, from the lowest to the highest value, so short peaks stay visible. Lost or invalid data is a gap.
+- **Save as CSV** on the Trends page. In regions where Windows uses a decimal comma, such as Indonesia, tick **Decimal comma** so that Excel reads the columns.
+- `GET /api/trends` returns the same points as JSON or CSV.
+- [Compare with the PLC software](examples/nodered/multi-plc/README.md#compare-with-the-plc-software): `npm run compare` asks for the values that the online monitor shows, compares them with the HMI, and names the usual causes of a difference, such as swapped words or a wrong sign. It can write a receipt. It reads the HMI only.
+
+### Known issues
+- The trend history is kept in memory. It starts again when the HMI restarts, and it is not a record for quality or audits.
+- A peak between two readings (0.5 s) is not seen.
+- The known issues of 0.3.0 still apply.
 
 ## [0.3.0] - 2026-12-28
 
@@ -99,7 +113,8 @@ First release. It has a read-only web HMI for seven PLCs, an MCP server that ins
 - The Haiwell editor runs as Administrator and shows no usable controls to automation, so the agent cannot build a project in it. The [conveyor example](docs/operations/haiwell-path-a-import.md) waits for a seed export from the editor.
 - `npm audit` reports issues inside Node-RED 5.0.12, the latest version. [Which parts are affected](examples/nodered/multi-plc/README.md#limits).
 
-[Unreleased]: https://github.com/Wayan123/multi-hmi-agent/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/Wayan123/multi-hmi-agent/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/Wayan123/multi-hmi-agent/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Wayan123/multi-hmi-agent/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Wayan123/multi-hmi-agent/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Wayan123/multi-hmi-agent/releases/tag/v0.1.0
