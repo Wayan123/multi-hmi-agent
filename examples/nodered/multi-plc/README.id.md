@@ -248,8 +248,9 @@ Halaman Trends menampilkan 10 menit atau 1 jam terakhir untuk maksimal empat sin
 - Celah berarti tidak ada nilai yang valid: PLC terputus atau menolak alamatnya, atau `valid_signal` mati.
 - Garis putus-putus menunjukkan `alarm_low` dan `alarm_high`. Arahkan penunjuk ke grafik untuk membaca nilainya.
 - Sumbu tegak mengikuti nilai dan batasnya, jadi bandingkan angkanya, bukan kemiringan dua grafik. Nilai yang jauh di luar rentang digambar di tepi.
+- **Save as CSV** menyimpan grafik untuk rentang waktu yang dipilih, berisi nilai terendah dan tertinggi tiap 5 detik. Celah menjadi sel kosong. Bila Excel menampilkan semuanya dalam satu kolom, centang **Decimal comma** lalu simpan lagi: Excel mengikuti region Windows. Region Indonesia membutuhkannya.
 - Riwayat disimpan di memori. Riwayat dimulai dari awal saat HMI dimulai ulang, dan bukan catatan untuk mutu atau audit.
-- `GET /api/trends` memberikan daftar sinyalnya. `GET /api/trends?signal=omron:Tekanan` memberikan titik-titik satu sinyal; ulangi `signal` untuk maksimal empat.
+- `GET /api/trends` memberikan daftar sinyalnya. `GET /api/trends?signal=omron:Tekanan` memberikan titik-titik satu sinyal; ulangi `signal` untuk maksimal empat. Tambahkan `&format=csv&minutes=10` untuk berkas CSV, dan `&decimal=comma` untuk koma desimal dengan pemisah titik koma.
 
 ## Yang sudah diuji
 

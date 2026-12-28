@@ -248,8 +248,9 @@ The Trends page shows the last 10 minutes or the last hour of up to four signals
 - A gap means that there was no valid value: the PLC was lost or refused the address, or the `valid_signal` was off.
 - Dashed lines show `alarm_low` and `alarm_high`. Point at the chart to read a value.
 - The vertical axis follows the values and the limits, so compare the numbers, not the slope of two charts. A value far outside its range is drawn at the edge.
+- **Save as CSV** saves the charts of the chosen time, with the lowest and highest value of each 5 s. A gap is an empty cell. If Excel shows everything in one column, tick **Decimal comma** and save again: Excel follows the region of Windows.
 - The history is kept in memory. It starts again when the HMI restarts, and it is not a record for quality or audits.
-- `GET /api/trends` lists the signals. `GET /api/trends?signal=omron:Pressure` returns the points of one signal; repeat `signal` for up to four.
+- `GET /api/trends` lists the signals. `GET /api/trends?signal=omron:Pressure` returns the points of one signal; repeat `signal` for up to four. Add `&format=csv&minutes=10` for a CSV file, and `&decimal=comma` for a decimal comma with semicolons.
 
 ## What was tested
 

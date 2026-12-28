@@ -67,7 +67,7 @@ export function judge (entry, reads, signal) {
   return value ? { result: 'match', text: '' } : { result: 'zero', text: 'An unused or wrong address often reads 0 too. Compare it again when it has another value.' }
 }
 
-const show = value => typeof value === 'boolean' ? (value ? 'On' : 'Off') : String(+value.toPrecision(7))
+const show = value => typeof value === 'boolean' ? (value ? 'On' : 'Off') : String(Number.isInteger(value) ? value : +value.toPrecision(7))
 
 async function main () {
   const { values: options } = parseArgs({ options: { plc: { type: 'string' }, find: { type: 'string', default: '' }, receipt: { type: 'string' } } })
