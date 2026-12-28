@@ -19,7 +19,7 @@ import { serveS7 } from '../sim/s7.mjs'
 const require = createRequire(import.meta.url)
 const { command, listed } = require('../src/alarms.js')
 const { alarmState, check, problem, sample, view } = require('../src/signals.js')
-const { newTrends, POINTS, record, STEP_MS, trendData } = require('../src/trends.js')
+const { newTrends, POINTS, record, STEP_MS, trendCsv, trendData } = require('../src/trends.js')
 const { answer, lose, newPoll, refuse, tick } = require('../src/poll.js')
 const plc = id => plcs.find(p => p.id === id)
 const data = mkdtempSync(path.join(tmpdir(), 'hmi-signals-'))
@@ -243,6 +243,27 @@ test('a trend keeps short peaks and gaps, for one hour', () => {
   assert.deepEqual(read().low.filter(v => v !== null), [20])
 })
 
+test('a trend is saved as CSV with gaps, exact numbers and both times', () => {
+  const trends = newTrends()
+  const start = Date.UTC(2026, 11, 28, 10, 0, 0)
+  const add = (step, level, count) => record(trends, { plcs: [{ id: 'x', name: 'PLC', live: true, signals: [{ name: 'Level, "A"', type: 'REAL', unit: '°C', value: level }, { name: 'Count', type: 'DINT', unit: '', value: count }] }] }, start + step * STEP_MS)
+  const rows = minutes => trendCsv(trends, ['x:Level, "A"', 'x:Count'], minutes, start).text.split('\r\n').map(row => row.replace(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,/, 'LOCAL,'))
+  add(0, null, null)
+  assert.equal(rows(60).length, 2) // no value yet: only the header
+  add(1, 21.399999618530273, 123456789); add(1, 21.5, 123456790); add(3, -3, 0); add(4, 5, 5)
+  assert.deepEqual(rows(60), [
+    '\uFEFFtime_local,time_utc,"PLC: Level, ""A"" lowest (°C)","PLC: Level, ""A"" highest (°C)",PLC: Count lowest,PLC: Count highest',
+    'LOCAL,2026-12-28T10:00:05Z,21.4,21.5,123456789,123456790',
+    'LOCAL,2026-12-28T10:00:10Z,,,,',
+    'LOCAL,2026-12-28T10:00:15Z,-3,-3,0,0', // step 4 is not finished
+    ''])
+  const comma = trendCsv(trends, ['x:Level, "A"'], 60, start, true).text.split('\r\n')
+  assert.deepEqual([comma[0].split(';').length, comma[1].split(';').slice(2)], [4, ['21,4', '21,5']])
+  for (let step = 5; step <= 30; step++) add(step, 1, 1)
+  const last = rows(1).slice(1, -1)
+  assert.deepEqual([last.length, last[0].split(',')[1], last.at(-1).split(',')[1]], [12, '2026-12-28T10:01:30Z', '2026-12-28T10:02:25Z'])
+})
+
 test('a trend request returns at most four known signals', () => {
   const trends = newTrends()
   record(trends, { plcs: [{ id: 'x', name: 'PLC', live: false, signals: Array.from({ length: 6 }, (_, i) => ({ name: `S${i}`, type: 'INT', value: null })) }] }, 1e6)
@@ -268,6 +289,8 @@ test('a chart breaks its line at a gap, and draws a failed sensor at the edge', 
   assert.equal(broken.lowest, -83.4)
   assert.ok(broken.ticks.every(t => +t.text >= 0) && broken.lines[0].y < 100)
   assert.equal(chart(Array(120).fill(null)).first, undefined)
+  assert.ok(chart(Array(120).fill(123456789), { span: null, decimals: null }).axis > '124000000'.length) // room for the whole label
+  assert.equal(page.show({ decimals: null, unit: '' }, 123456789), '123456789')
 })
 
 test('a typed value is compared as the PLC software shows it', () => {
@@ -472,6 +495,11 @@ test('every protocol returns exact values through Node-RED, and names each addre
     const { series } = await trend('?signal=omron:omron3&signal=omron:omron5')
     assert.deepEqual(series.map(s => [s.value, s.state, s.high.at(-1)]), [[-5, null, -5], [null, 'Not valid', null]])
     assert.equal((await trend('?signal=siemens:siemens2')).series[0].value, -123.4)
+    const csv = await fetch('http://127.0.0.1:22880/api/trends?signal=siemens:siemens4&format=csv&minutes=10')
+    assert.match(csv.headers.get('content-disposition'), /^attachment; filename="trend-[\w-]+\.csv"$/)
+    assert.match(csv.headers.get('content-type'), /^text\/csv/)
+    assert.match(await csv.text(), /Siemens S7-1200: siemens4 lowest/)
+    for (const query of ['?format=csv', '?format=csv&signal=nope', '?format=csv&signal=siemens:siemens4&minutes=1e9']) assert.equal((await fetch('http://127.0.0.1:22880/api/trends' + query)).status, 400, query)
     const receipt = path.join(data, 'receipt.json')
     const compare = (typed, ...args) => new Promise(resolve => { // values of `cases`, one of them wrong
       const run = spawn(process.execPath, ['compare.mjs', '--receipt', receipt, ...args], { cwd: ROOT, env: { ...clean, HMI_PORT: '22880' } })

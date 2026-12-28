@@ -198,9 +198,21 @@ context.set('alarms', undefined)`,
     add('trends-in', { type: 'http in', z: core, name: 'GET /api/trends', url: '/api/trends', method: 'get', upload: false, skipBodyParsing: false, swaggerDoc: '', x: 130, y: 340, wires: [[id('trends-fn')]] })
     add('trends-fn', func(core, 'Trends', `${source('trends.js')}
 const trends = global.get('trends')
-const { signal } = msg.req.query
-msg.statusCode = trends ? 200 : 503
-msg.payload = trends ? trendData(trends, signal === undefined ? null : [signal].flat().map(String), Date.now()) : { error: 'starting' }
+const { signal, format, decimal, minutes = '60' } = msg.req.query
+const keys = signal === undefined ? null : [signal].flat().map(String)
+msg.statusCode = 200
+if (!trends) {
+  msg.statusCode = 503
+  msg.payload = { error: 'starting' }
+} else if (format !== 'csv') msg.payload = trendData(trends, keys, Date.now())
+else if (!keys || !keys.some(key => trends.series.has(key)) || !/^([1-9]|[1-5][0-9]|60)$/.test(minutes)) {
+  msg.statusCode = 400
+  msg.payload = { error: 'Name at least one signal of /api/trends, and 1 to 60 minutes' }
+} else {
+  const { name, text } = trendCsv(trends, keys, +minutes, Date.now(), decimal === 'comma')
+  msg.payload = text
+  msg.headers = { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': \`attachment; filename="\${name}"\` }
+}
 return msg`, { x: 340, y: 340, wires: [[id('api-out')]] }))
   }
   add('api-in', { type: 'http in', z: core, name: 'GET /api/signals', url: '/api/signals', method: 'get', upload: false, skipBodyParsing: false, swaggerDoc: '', x: 130, y: 280, wires: [[id('api-fn')]] })

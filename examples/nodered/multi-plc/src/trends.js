@@ -49,4 +49,27 @@ function trendData (trends, keys, now) {
   }
 }
 
-if (typeof module !== 'undefined') module.exports = { STEP_MS, POINTS, newTrends, record, trendData }
+/** The same points as a CSV file: one row for each finished step, from the first one with a value. A gap is an empty cell.
+ * `comma` writes 5,2 and separates with semicolons: Excel needs that where Windows uses a decimal comma, such as in Indonesia and most of Europe. */
+function trendCsv (trends, keys, minutes, now, comma = false) {
+  const { series, end } = trendData(trends, keys, now)
+  const local = date => {
+    const [month, day, hours, minutes, seconds] = [date.getMonth() + 1, date.getDate(), date.getHours(), date.getMinutes(), date.getSeconds()].map(n => String(n).padStart(2, '0'))
+    return `${date.getFullYear()}-${month}-${day} ${hours}:${minutes}:${seconds}`
+  }
+  const quote = text => /[",;\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
+  const cell = value => value === null ? '' : String(Number.isInteger(value) ? value : +value.toPrecision(7)).replace('.', comma ? ',' : '.') // a REAL has 7 digits
+  const rows = [['time_local', 'time_utc', ...series.flatMap(s => ['lowest', 'highest'].map(side => quote(`${s.plc}: ${s.name} ${side}${s.unit ? ` (${s.unit})` : ''}`)))]]
+  for (let n = Math.max(0, POINTS - 1 - minutes * 60000 / STEP_MS); n < POINTS - 1; n++) { // the last step is not finished
+    const values = series.flatMap(s => [s.low[n], s.high[n]])
+    if (rows.length === 1 && values.every(v => v === null)) continue
+    const at = new Date(end - (POINTS - n) * STEP_MS)
+    rows.push([local(at), at.toISOString().replace('.000', ''), ...values.map(cell)])
+  }
+  return {
+    name: `trend-${local(new Date(now)).slice(0, 16).replace(/[ :]/g, '-')}.csv`,
+    text: '\uFEFF' + rows.map(row => row.join(comma ? ';' : ',') + '\r\n').join('') // Excel needs the mark to read °C
+  }
+}
+
+if (typeof module !== 'undefined') module.exports = { STEP_MS, POINTS, newTrends, record, trendData, trendCsv }
