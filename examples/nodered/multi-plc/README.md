@@ -137,7 +137,7 @@ The Lines page expects the start and stop ladder of the examples. For any other 
    node signals.mjs delta=signals.csv siemens=press.csv --out live-flows-hall1.json
    ```
 
-4. Set `HMI_FLOWS=live-flows-hall1.json` and the addresses of the PLCs in `.env`, run `npm start` and open <http://127.0.0.1:1880/dashboard/signals>. `GET /api/signals` returns the same data as JSON.
+4. Set `HMI_FLOWS=live-flows-hall1.json` and the addresses of the PLCs in `.env`, run `npm start` and open <http://127.0.0.1:1880/dashboard/signals>. `GET /api/signals` returns the same data and the alarms as JSON.
 5. Compare the values with the online monitor of your PLC software. A wrong address can look like a valid value.
 
 A page keeps the code of the version that built it. After you update this repository or change the list, repeat step 3 with a new file name and change `HMI_FLOWS`.
@@ -176,7 +176,7 @@ Tank level,D102,INT,%,,0,27648,0,100
 ```
 
 - The raw value stays visible below the scaled value, so you can compare it with your PLC software.
-- A raw value outside `raw_min` to `raw_max` is marked. The scaled value is still shown, but it can be meaningless: a broken wire often looks like this. The page does not raise an alarm for it.
+- A raw value outside `raw_min` to `raw_max` is marked. The scaled value is still shown, but it can be meaningless: a broken wire often looks like this. Far outside, it also raises [an alarm](#alarms-for-signals).
 - To reverse a signal, swap `value_min` and `value_max`.
 - Write numbers with a decimal point. An incomplete scale, a decimal comma or a unit such as `0.1 degC` next to a scale stops the build, and the message names the signal.
 - In `GET /api/signals`, `value` is the scaled value and `raw` is the PLC value.
@@ -197,10 +197,37 @@ Pressure valid,W0.01,BOOL,,,,,,
 - If the PLC protocol cannot read the bit at all, the value is left out of the page. The build names both signals.
 - The value and its bit can come from different requests, so a change can show one update (0.5 s) late.
 
+### Alarms for signals
+
+The flows also have an Alarms page. New alarms show a notice on every page. You can acknowledge them, or shelve them for 10 minutes. The list survives a restart. It never writes to the PLC.
+
+| Alarm | When |
+| --- | --- |
+| No valid data from the PLC | No reading for 3 s |
+| Far outside its range | The raw value is more than 2 % below `raw_min` or 5 % above `raw_max`, as part of the whole range |
+| Not valid | The `valid_signal` is off or cannot be read. Values that share a bit share one alarm |
+| At a limit | The shown value has reached `alarm_low` or `alarm_high` |
+| Cannot be read | The PLC refuses a signal that has one of the alarms above |
+
+Set limits in the unit that the page shows. You can use one or both:
+
+```csv
+signal,reference,data_type,unit,raw_min,raw_max,value_min,value_max,alarm_low,alarm_high,alarm
+Tank level,D102,INT,%,0,27648,0,100,10,90,
+Spare input,D103,INT,%,0,27648,0,100,,,off
+```
+
+- Signals with a range or a `valid_signal` have alarms without any extra column. Write `off` in `alarm` for a value without a sensor, such as a spare input.
+- An alarm comes after 2 s and clears after 10 s of good values, so noise does not repeat it. The page marks the value at once.
+- For 4–20 mA, the range alarm starts below 3.68 mA and above 20.8 mA. Transmitters that follow NAMUR NE 43 measure from 3.8 to 20.5 mA and report their own failure outside 3.6 to 21 mA. A module that cannot report values that far out never raises it.
+- While a sensor has failed or the PLC is lost, limit alarms stay as they were.
+- A limit that the signal can never reach stops the build.
+- These alarms need this HMI to be running, and they depend on its polling. Do not use them for safety functions or as the only protection of a machine.
+
 ## What was tested
 
 - `npm test` starts Node-RED with the published flows and reads all seven PLCs through the real PLC nodes. It checks every status bit, the start sequence, a guard trip and recovery after a dropped network. It passed on Windows with Node.js 24.15 and on Linux (WSL) with Node.js 22.22.
-- For signal lists, `npm test` also reads positive and negative numbers of 16 and 32 bits, `REAL` values and octal addresses through Node-RED, from simulators of S7comm, FINS, MC protocol, Modbus TCP and OPC UA. Scales were checked with both kinds of columns, reversed and out of range, and values with a valid signal that is on, off and unreadable. The simulators also refuse an address next to a good one, and accept it later. No list was read from a real PLC.
+- For signal lists, `npm test` also reads positive and negative numbers of 16 and 32 bits, `REAL` values and octal addresses through Node-RED, from simulators of S7comm, FINS, MC protocol, Modbus TCP and OPC UA. Alarms were checked for noise, short drops, broken sensors, lost connections and a restart. Scales were checked with both kinds of columns, reversed and out of range, and values with a valid signal that is on, off and unreadable. The simulators also refuse an address next to a good one, and accept it later. No list was read from a real PLC.
 - The pages were checked in Chromium at 1600 px and 390 px.
 - **CODESYS Control Win V3 x64 3.5.21.0**, 2026-12-27, with user management on: the HMI logged in over an encrypted connection as a user of the **Watch** group and read the native runtime running [example 01](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/codesys/01-digital-interlock). The displayed states and all eight variables matched the runtime in 14 steps, including the 3 s start delay, the guard and E-stop trips and no restart with Start held. The runtime refused every write by this user. A wrong password, an unknown PLC certificate and an untrusted HMI each showed their own message. The HMI reconnected 6 s after the stopped runtime was started again. Repeat the steps with [check-live.mjs](check-live.mjs).
 - In that test, the certificates were created and trusted as files in the runtime folder, and the user was added by script. The Security Screen steps above follow the CODESYS documentation and were not run.

@@ -20,7 +20,7 @@ TOOL = {
         "properties": {
             "lists": {
                 "type": "object", "minProperties": 1, "additionalProperties": False,
-                "description": "CSV file for each PLC, such as signals.csv of a multi-plc-agent example. Columns: signal, reference or address, data_type or type; optional role, unit, description. Optional scale: factor and offset, or raw_min, raw_max, value_min and value_max; otherwise the raw PLC value is shown. Optional valid_signal: name of a BOOL signal of the same list; the value is hidden unless that signal is on.",
+                "description": "CSV file for each PLC, such as signals.csv of a multi-plc-agent example. Columns: signal, reference or address, data_type or type; optional role, unit, description. Optional scale: factor and offset, or raw_min, raw_max, value_min and value_max; otherwise the raw PLC value is shown. Optional valid_signal: name of a BOOL signal of the same list; the value is hidden unless that signal is on. Optional alarm_low and alarm_high: limits in the shown unit. Signals with a raw range or valid_signal raise sensor alarms by default; write off in the optional column alarm for a spare input.",
                 "properties": {plc: {"type": "string", "minLength": 1} for plc in PLCS},
             },
             "name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,39}$", "default": "signals",

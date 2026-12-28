@@ -4,6 +4,14 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+Build your signal pages again to get these changes. Lists with a raw range or `valid_signal` then raise alarms without any change to the list.
+
+### Added
+- [Alarms for signals](examples/nodered/multi-plc/README.md#alarms-for-signals): flows built from a signal list have an Alarms page and show a notice on every page. Alarms cover failed sensors, values that are not valid, a lost PLC, and your own limits in the columns `alarm_low` and `alarm_high`. Write `off` in the column `alarm` for a spare input.
+
+### Fixed
+- A new alarm notice no longer hides the alarms of the notice it replaces. This also applies to the Lines page.
+
 ## [0.2.0] - 2026-12-27
 
 The Node-RED signal page can show values in real units and hide values that are not valid. Both were checked with simulators only, not with PLC hardware.

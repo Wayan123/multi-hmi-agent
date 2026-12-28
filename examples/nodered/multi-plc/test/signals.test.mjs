@@ -16,7 +16,8 @@ import { serveOpcua } from '../sim/opcua.mjs'
 import { serveS7 } from '../sim/s7.mjs'
 
 const require = createRequire(import.meta.url)
-const { problem, sample, view } = require('../src/signals.js')
+const { command, listed } = require('../src/alarms.js')
+const { alarmState, check, problem, sample, view } = require('../src/signals.js')
 const { answer, lose, newPoll, refuse, tick } = require('../src/poll.js')
 const plc = id => plcs.find(p => p.id === id)
 const data = mkdtempSync(path.join(tmpdir(), 'hmi-signals-'))
@@ -106,6 +107,113 @@ test('a valid signal that is off for one update keeps the last confirmed value, 
   assert.deepEqual(next(5001, 0, false), [null, 0, 'Ok is off']) // the confirmed value is too old
   next(5500, 217, true)
   assert.deepEqual(next(6000, 217, undefined, { s1: 'Address range error' }), [null, 217, 'Ok could not be read'])
+})
+
+/** Alarms of one CP1H list. `poll` sends raw values by signal name every 0.5 s for `ms`, and returns the alarms that became active. */
+function alarmRig (rows, saved) {
+  const { nodes, report } = buildSignals({ omron: parseSignals(rows) })
+  const configs = JSON.parse(/configs = (.*)/.exec(nodes.find(n => n.name === 'Signals' && n.type === 'function').initialize)[1])
+  const samples = {}
+  let now = 1e6
+  const state = alarmState(saved, view(samples, configs, now), now)
+  const step = () => check(state, view(samples, configs, now), now).map(a => a.key.slice(6))
+  return {
+    state, report: report[0], step,
+    poll (values, ms = 500, refused = {}) {
+      const byKey = given => Object.fromEntries(configs[0].signals.filter(s => s.name in given).map(s => [s.key, given[s.name]]))
+      const raised = []
+      for (const end = now + ms; now < end;) { now += 500; sample(samples, 'omron', byKey(values), byKey(refused), now); raised.push(...step()) }
+      return raised
+    },
+    wait (ms) { now += ms; return step() },
+    do (action, key) { command(state, { action, key: `omron:${key}` }, now, 'tester'); step() },
+    get active () { return listed(state, configs).alarms.filter(a => !a.cleared).map(a => a.key.slice(6)).sort() }
+  }
+}
+
+test('an alarm limit is given in the shown unit, and a doubtful one is refused', () => {
+  const header = 'signal,address,type,unit,factor,raw_min,raw_max,value_min,value_max,alarm_low,alarm_high,alarm\n'
+  const limits = columns => parseSignals(`${header}Level,D1,${columns}`)[0].limits
+  assert.deepEqual(limits('INT,%,,0,6000,0,100,10,100,'), { low: 10, high: 100 })
+  assert.deepEqual(limits('INT,%,,0,6000,100,0,,90,'), { high: 90 })
+  assert.deepEqual(limits('INT,°C,0.1,,,,,-5,,'), { low: -5 })
+  assert.equal(limits('INT,,,,,,,,,off'), undefined)
+  const refuses = (columns, reason) => assert.throws(() => limits(columns), error => error.message.startsWith('Signal Level: ') && reason.test(error.message), columns)
+  refuses('INT,%,,0,6000,0,100,,120,', /alarm_high 120 is outside the values this signal can have, 0 to 100/)
+  refuses('INT,°C,0.1,,,,,-4000,,', /-3276.8 to 3276.7/)
+  refuses('INT,%,,,,,,90,10,', /alarm_low must be lower/)
+  refuses('INT,%,,,,,,,"9,5",', /alarm_high must be a number/)
+  refuses('BOOL,,,,,,,,1,', /BOOL cannot have an alarm limit/)
+  refuses('INT,,,,,,,,9,off', /alarm is off, but/)
+  refuses('INT,,,,,,,,,no', /alarm must be off or empty, not no/)
+})
+
+test('a limit alarm needs 2 s to come and 10 s to go, so noise raises it once', () => {
+  const r = alarmRig('signal,address,type,unit,factor,alarm_low,alarm_high\nTemp,D1,INT,°C,0.1,5,30\n')
+  assert.deepEqual(r.poll({ Temp: 299 }, 5000), [])
+  assert.deepEqual(r.poll({ Temp: 300 }, 2000), []) // a spike
+  r.poll({ Temp: 299 })
+  assert.deepEqual(r.poll({ Temp: 300 }, 2500), ['high:Temp'])
+  assert.equal(r.state.alarms['omron:high:Temp'].text, 'Temp is 30 °C or higher')
+  for (let i = 0; i < 20; i++) assert.deepEqual(r.poll({ Temp: 299 + i % 2 }, 3000), [])
+  r.poll({ Temp: 299 }, 10000)
+  assert.deepEqual(r.active, ['high:Temp'])
+  r.poll({ Temp: 299 })
+  assert.deepEqual(r.active, [])
+  assert.deepEqual(r.poll({ Temp: 50 }, 2500), ['low:Temp'])
+  r.do('ack', 'high:Temp')
+  assert.deepEqual(Object.keys(r.state.alarms), ['omron:low:Temp'])
+})
+
+test('a broken sensor raises one range alarm and leaves its limit alarms as they were', () => {
+  const r = alarmRig('signal,address,type,unit,raw_min,raw_max,value_min,value_max,alarm_low\nPressure,D1,INT,mA,0,6000,4,20,5\n')
+  for (const raw of [6300, -120, 6000]) { r.poll({ Pressure: 3000 }, 11000); r.poll({ Pressure: raw }, 3000); assert.ok(!r.active.includes('range:Pressure'), String(raw)) }
+  for (const raw of [6301, -121, -32768]) {
+    r.poll({ Pressure: 3000 }, 11000)
+    assert.deepEqual(r.active, [])
+    assert.deepEqual(r.poll({ Pressure: raw }, 3000), ['range:Pressure'], String(raw))
+  }
+  r.poll({ Pressure: 3000 }, 11000)
+  r.poll({ Pressure: 0 }, 3000)
+  r.poll({ Pressure: -32768 }, 20000)
+  assert.deepEqual(r.active, ['low:Pressure', 'range:Pressure'])
+})
+
+test('values that share a valid signal share one alarm, and a short drop raises none', () => {
+  const r = alarmRig('signal,address,type,factor,valid_signal,alarm_high,alarm\nTemp,D1,INT,0.1,Ok,30,\nHumidity,D2,INT,0.1,Ok,,\nSpare,D3,INT,,Spare ok,,off\nOk,W0.00,BOOL,,,,\nSpare ok,W0.01,BOOL,,,,\n')
+  assert.equal(r.report.alarmed, 2)
+  const good = { Temp: 200, Humidity: 500, Spare: 0, Ok: true, 'Spare ok': false }
+  for (let i = 0; i < 10; i++) { r.poll(good, 1000); assert.deepEqual(r.poll({ ...good, Ok: false }, 1000), []) } // off during each request
+  assert.deepEqual(r.poll({ ...good, Temp: 0, Ok: false }, 5000), ['valid:Ok'])
+  assert.equal(r.state.alarms['omron:valid:Ok'].text, 'Not valid: Temp, Humidity')
+  r.poll(good, 11000)
+  assert.deepEqual(r.active, [])
+  assert.deepEqual(r.poll(good, 5000, { Ok: 'Address range error' }).length, 0) // read in the same round: the value wins
+  const { Ok, ...rest } = good
+  assert.deepEqual(r.poll(rest, 5000, { Ok: 'Address range error' }), ['valid:Ok'])
+  r.poll(good, 11000)
+  const { Temp, ...cold } = good
+  assert.deepEqual(r.poll(cold, 5000, { Temp: 'Address range error' }), ['read:Temp'])
+})
+
+test('a lost PLC raises one alarm and keeps the others, and a restart keeps the list', () => {
+  const rows = 'signal,address,type,alarm_high\nLevel,D1,INT,90\n'
+  const r = alarmRig(rows)
+  assert.deepEqual(r.wait(3000), []) // the first reading may still arrive
+  assert.deepEqual(r.wait(500), ['comm'])
+  assert.deepEqual(r.poll({ Level: 95 }, 3000), ['high:Level'])
+  assert.deepEqual(r.active, ['high:Level'])
+  assert.deepEqual(r.wait(3500), ['comm'])
+  r.wait(60000)
+  assert.deepEqual(r.active, ['comm', 'high:Level'])
+  r.do('ack', 'high:Level')
+
+  const saved = JSON.parse(JSON.stringify(r.state))
+  const again = alarmRig(rows.replace(',90', ',80'), saved)
+  assert.deepEqual(again.active, ['comm', 'high:Level'])
+  assert.deepEqual([again.state.alarms['omron:high:Level'].by, again.state.alarms['omron:high:Level'].text], ['tester', 'Level is 80 or higher'])
+  assert.deepEqual(again.poll({ Level: 95 }, 3000), []) // not announced twice
+  assert.deepEqual(alarmRig('signal,address,type\nLevel,D1,INT\n', saved).active, ['comm']) // the limit was removed from the list
 })
 
 test('an address the PLC cannot have, or a type that does not fit it, is not read', () => {
@@ -254,6 +362,7 @@ test('every protocol returns exact values through Node-RED, and names each addre
   lists.siemens.find(s => s.address === '%IW96').scale = parseSignals('signal,address,type,factor\nA,IW96,INT,0.1')[0].scale
   Object.assign(lists.omron.find(s => s.address === 'D100'), { valid: 'omron2' }) // W0.02, on
   Object.assign(lists.omron.find(s => s.address === 'D102'), { valid: 'omron1' }) // W0.01, off
+  lists.omron.find(s => s.address === 'D100').limits = { low: -4 } // reads -5
   const flows = path.join(data, 'live.json')
   writeFileSync(flows, JSON.stringify(buildSignals(lists).nodes))
   const clean = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(HMI|CODESYS|SYSMAC|TWINCAT)_/.test(name)))
@@ -262,10 +371,10 @@ test('every protocol returns exact values through Node-RED, and names each addre
   let output = ''
   const nodeRed = spawn(process.execPath, ['node_modules/node-red/red.js', '--settings', 'settings.cjs'], { cwd: ROOT, env })
   for (const stream of [nodeRed.stdout, nodeRed.stderr]) stream.on('data', d => { output += d })
-  let last
+  let last, page
   const until = async check => {
     for (const end = Date.now() + 40000; Date.now() < end; await new Promise(resolve => setTimeout(resolve, 200))) {
-      try { last = Object.fromEntries((await (await fetch('http://127.0.0.1:22880/api/signals')).json()).plcs.map(p => [p.id, p])); if (check(last)) return last } catch {}
+      try { page = await (await fetch('http://127.0.0.1:22880/api/signals')).json(); last = Object.fromEntries(page.plcs.map(p => [p.id, p])); if (check(last)) return last } catch {}
     }
     assert.fail(`Timed out. Last: ${JSON.stringify(last)}\n${output.slice(-2000)}`)
   }
@@ -279,11 +388,15 @@ test('every protocol returns exact values through Node-RED, and names each addre
     assert.deepEqual(['D100', 'D102'].map(a => seen.omron.signals.find(s => s.address === a).value), [-5, null])
     for (const [id, [, , , reason]] of Object.entries(refused)) assert.deepEqual([bad(seen[id]).value, bad(seen[id]).refused], [null, reason], id)
     assert.deepEqual([bad(seen.twincat).value, /Not published/.test(bad(seen.twincat).refused)], [null, true])
+    const alarms = () => page.alarms.filter(a => !a.cleared).map(a => a.key).sort()
+    await until(() => alarms().length >= 2)
+    assert.deepEqual(alarms(), ['omron:low:omron3', 'omron:valid:omron1'])
     for (const id of Object.keys(refused)) memories[id].missing.clear() // the program with these addresses is downloaded
     await until(all => Object.keys(refused).every(id => all[id].live && bad(all[id]).value !== null && !bad(all[id]).refused))
     for (const id of ['siemens', 'omron', 'mitsubishi', 'delta']) memories[id].online = false
     const down = await until(all => ['siemens', 'omron', 'mitsubishi', 'delta'].every(id => !all[id].live))
     assert.ok(down.delta.signals.every(s => s.value === null) && down.twincat.live)
+    assert.deepEqual(alarms().filter(key => key.endsWith(':comm')), ['delta:comm', 'mitsubishi:comm', 'omron:comm', 'siemens:comm'])
   } finally {
     const gone = new Promise(resolve => nodeRed.once('exit', resolve))
     nodeRed.kill('SIGTERM')

@@ -1,31 +1,25 @@
-// Line status and alarm engine. build.mjs copies this file into the "Engine" function node.
+// Line status and alarm conditions. build.mjs copies this file and alarms.js into the "Engine" function node.
 // Pure functions: every call receives the time, so the tests control the clock.
+const { COMM, newAlarms, log, update, prune, listed, restoreAlarms } = require('./alarms.js')
 const STALE_MS = 3000 // no complete sample for this long: the line is offline
 const PROBLEM_MS = 60 * 1000 // the PLC node repeats a problem on every retry
 const START_LIMIT_MS = 4500 // the horn phase takes 3 s; allow polling delay on top
-const SHELVE_MS = 10 * 60 * 1000
 const WINDOW_MS = 10 * 60 * 1000 // state history shown per line
-const EVENT_LIMIT = 300
 const PERMISSIVES = ['estopOk', 'guardOk', 'stopOk']
 const ALARMS = {
   estop: { prio: 1, text: 'E-stop status open', help: 'Check the emergency stop and reset it at the machine.' },
   conflict: { prio: 1, text: 'Motor and horn on together', help: 'The ladder never allows this. Check the address map and the PLC program.' },
-  comm: { prio: 2, text: 'No valid data from the PLC', help: 'Check power, network and PLC address. Shown values are not live.' },
+  comm: COMM,
   guard: { prio: 2 }, // text and help use the line's own name for this input
   slowStart: { prio: 3, text: 'Start delay too long', help: 'The horn is still on after 4.5 s. Check the start timer in the PLC.' }
 }
 
 function newState (now) {
-  return { since: now, lines: {}, alarms: {}, events: [] }
+  return { since: now, lines: {}, ...newAlarms() }
 }
 
 function lineState (state, id) {
   return state.lines[id] ||= { tags: null, at: 0, downSince: {}, hornSince: 0, starts: 0, trips: 0, runMs: 0, lastStop: null, history: [], gaps: [] }
-}
-
-function log (state, now, line, text, prio) {
-  state.events.unshift({ at: now, line, text, prio: prio || 0 })
-  state.events.length = Math.min(state.events.length, EVENT_LIMIT)
 }
 
 const labelOf = (config, tag) => (config.labels && config.labels[tag]) || { estopOk: 'E-stop', guardOk: 'Guard', stopOk: 'Stop' }[tag]
@@ -113,46 +107,14 @@ function tick (state, configs, now) {
 
     const present = conditions(state, config, now, st)
     for (const code of Object.keys(ALARMS)) {
-      const key = `${config.id}:${code}`
-      const alarm = state.alarms[key]
       const guard = labelOf(config, 'guardOk')
       const { prio, text = `${guard} open`, help = `Restore ${guard}, then release and press Start.` } = ALARMS[code]
-      if (present[code] && (!alarm || alarm.cleared)) {
-        state.alarms[key] = { key, line: config.id, prio, text, help, raised: now, cleared: 0, acked: 0, by: '', shelvedUntil: (alarm && alarm.shelvedUntil) || 0 }
-        log(state, now, config.id, text, prio)
-        if (!state.alarms[key].shelvedUntil) raised.push(state.alarms[key])
-      } else if (present[code] === false && alarm && !alarm.cleared) {
-        alarm.cleared = now
-        log(state, now, config.id, `Cleared: ${alarm.text}`)
-      }
+      const alarm = update(state, now, config.id, { key: `${config.id}:${code}`, prio, text, help }, present[code])
+      if (alarm) raised.push(alarm)
     }
   }
-  for (const [key, alarm] of Object.entries(state.alarms)) {
-    if (alarm.shelvedUntil && alarm.shelvedUntil <= now) { alarm.shelvedUntil = 0; log(state, now, alarm.line, `Shelving ended: ${alarm.text}`) }
-    if (alarm.cleared && alarm.acked && !alarm.shelvedUntil) delete state.alarms[key]
-  }
+  prune(state, now)
   return raised
-}
-
-/** Alarm commands from the dashboard. They change this list only; nothing is sent to a PLC. */
-function command (state, cmd, now, by) {
-  const action = cmd && cmd.action
-  const targets = action === 'ackAll'
-    ? Object.values(state.alarms).filter(a => !a.acked && !a.shelvedUntil)
-    : [cmd && Object.hasOwn(state.alarms, String(cmd.key)) && state.alarms[cmd.key]].filter(Boolean)
-  for (const alarm of targets) {
-    if ((action === 'ack' || action === 'ackAll') && !alarm.acked) {
-      alarm.acked = now
-      alarm.by = by
-      log(state, now, alarm.line, `Acknowledged by ${by}: ${alarm.text}`)
-    } else if (action === 'shelve' && alarm.prio > 1 && !alarm.shelvedUntil) {
-      alarm.shelvedUntil = now + SHELVE_MS
-      log(state, now, alarm.line, `Shelved for 10 min by ${by}: ${alarm.text}`)
-    } else if (action === 'unshelve' && alarm.shelvedUntil) {
-      alarm.shelvedUntil = 0
-      log(state, now, alarm.line, `Unshelved by ${by}: ${alarm.text}`)
-    }
-  }
 }
 
 function view (state, configs, now) {
@@ -168,9 +130,7 @@ function view (state, configs, now) {
       starts: line.starts, trips: line.trips, runMs: line.runMs, lastStop: line.lastStop, history: line.history
     }
   })
-  const alarms = Object.values(state.alarms).map(a => ({ ...a, name: configs.find(c => c.id === a.line)?.name || a.line }))
-    .sort((a, b) => !!a.acked - !!b.acked || !!a.cleared - !!b.cleared || a.prio - b.prio || b.raised - a.raised)
-  return { now, since: state.since, windowMs: WINDOW_MS, lines, alarms, events: state.events.slice(0, 100).map(e => ({ ...e, name: configs.find(c => c.id === e.line)?.name || e.line })) }
+  return { now, since: state.since, windowMs: WINDOW_MS, lines, ...listed(state, configs) }
 }
 
 /** Saved between restarts: alarms, events and counters. Live values are not, so old readings never look current. */
@@ -180,13 +140,10 @@ function snapshot (state) {
 }
 
 function restore (saved, configs, now) {
-  const state = newState(now)
-  if (!saved || typeof saved !== 'object') return state
   const known = id => configs.some(c => c.id === id)
-  state.events = Array.isArray(saved.events) ? saved.events : []
-  for (const [key, alarm] of Object.entries(saved.alarms || {})) if (known(alarm.line)) state.alarms[key] = { ...alarm }
-  for (const [id, counters] of Object.entries(saved.lines || {})) if (known(id)) Object.assign(lineState(state, id), counters)
+  const state = { ...newState(now), ...restoreAlarms(saved, alarm => known(alarm.line)) }
+  for (const [id, counters] of Object.entries(saved?.lines || {})) if (known(id)) Object.assign(lineState(state, id), counters)
   return state
 }
 
-if (typeof module !== 'undefined') module.exports = { newState, sample, problem, status, tick, command, view, snapshot, restore }
+if (typeof module !== 'undefined') module.exports = { newState, sample, problem, status, tick, view, snapshot, restore }

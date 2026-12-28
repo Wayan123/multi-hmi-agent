@@ -1,5 +1,6 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
+const { command, notice } = require('../src/alarms.js')
 const engine = require('../src/engine.js')
 
 const LINE = { id: 'a', name: 'Line A', tags: { start: 'X0', stopOk: 'X1', estopOk: 'X2', guardOk: 'X3', motor: 'Y0', horn: 'Y1', armed: 'M0' } }
@@ -13,7 +14,7 @@ function rig (config = LINE) {
     state,
     poll (change = {}, ms = 500) { now += ms; const ok = engine.sample(state, config, { ...OK, ...change }, now); this.raised = engine.tick(state, [config], now); return ok },
     wait (ms) { now += ms; this.raised = engine.tick(state, [config], now) },
-    do (cmd) { engine.command(state, cmd, now, 'tester'); engine.tick(state, [config], now) },
+    do (cmd) { command(state, cmd, now, 'tester'); engine.tick(state, [config], now) },
     get line () { return engine.view(state, [config], now).lines[0] },
     get alarms () { return engine.view(state, [config], now).alarms },
     get now () { return now }
@@ -151,6 +152,19 @@ test('a horn that never hands over to the motor raises a start alarm', () => {
   assert.equal(r.alarms.length, 0)
   r.poll({ horn: true }); r.poll({ horn: true })
   assert.deepEqual(r.alarms.map(a => a.key), ['a:slowStart'])
+})
+
+test('the notice shows urgent alarms only, at most five, and keeps those of the notice it replaces', () => {
+  const alarm = (i, prio = 2, more = {}) => ({ key: `a:${i}`, line: 'a', prio, text: `Alarm ${i}`, raised: 0, acked: 0, shelvedUntil: 0, ...more })
+  const show = (alarms, raised, now = 0) => notice({ alarms: Object.fromEntries(alarms.map(a => [a.key, a])) }, raised, [LINE], now)?.payload
+  assert.equal(show([alarm(0, 3)], [alarm(0, 3)]), undefined)
+  const late = alarm(1, 1, { raised: 500 })
+  assert.equal(show([alarm(0), late], [late], 500), 'Line A: Alarm 1; Line A: Alarm 0')
+  const next = alarm(2, 2, { raised: 8000 })
+  assert.equal(show([alarm(0), alarm(1, 2, { raised: 500, acked: 600 }), next], [next], 8000), 'Line A: Alarm 2')
+  const many = Array.from({ length: 7 }, (_, i) => alarm(i))
+  const rows = show(many, many).split('; ')
+  assert.deepEqual([rows.length, rows.at(-1)], [6, 'and 2 more on the Alarms page'])
 })
 
 test('alarm text uses the name of the input in that PLC program', () => {

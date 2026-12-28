@@ -2,6 +2,7 @@
   <div class="sig">
     <div v-if="!plcs.length" class="sig-note">Waiting for the first data…</div>
     <template v-else>
+      <a v-if="unacked.length" class="sig-alarm" href="./alarms"><strong>{{ unacked[0].name }}: {{ unacked[0].text }}</strong><span>{{ unacked.length }} unacknowledged</span></a>
       <label class="sig-find">Find a signal <input v-model.trim="find" type="search" placeholder="Name, address or description"></label>
       <section v-for="p in plcs" :key="p.id" :aria-label="p.name">
         <header>
@@ -13,7 +14,7 @@
           <h3>{{ g.title }}</h3>
           <dl>
             <div v-for="s in g.signals" :key="s.name" :class="{ on: s.value === true, none: s.value === null }">
-              <dt>{{ s.name }}<small>{{ s.address }}<template v-if="s.description"> · {{ s.description }}</template></small><small v-if="s.range" class="sig-why">Raw value {{ s.range }} the range {{ s.scale.min }} to {{ s.scale.max }}</small><small v-if="s.refused || s.invalid" class="sig-why">{{ s.refused || s.invalid }}</small></dt>
+              <dt>{{ s.name }}<small>{{ s.address }}<template v-if="s.description"> · {{ s.description }}</template></small><small v-if="s.range" class="sig-why">Raw value {{ s.range }} the range {{ s.scale.min }} to {{ s.scale.max }}</small><small v-if="s.limit" class="sig-why">At or {{ s.limit === 'high' ? 'above' : 'below' }} the alarm limit {{ s.limits[s.limit] }}{{ s.unit ? ' ' + s.unit : '' }}</small><small v-if="s.refused || s.invalid" class="sig-why">{{ s.refused || s.invalid }}</small></dt>
               <dd>{{ text(s) }}<small v-if="s.raw !== undefined">raw {{ raw(s) }}</small></dd>
             </div>
           </dl>
@@ -31,7 +32,10 @@
 <script>
 export default {
   data () { return { find: '' } },
-  computed: { plcs () { return (this.msg && this.msg.payload && this.msg.payload.plcs) || [] } },
+  computed: {
+    plcs () { return (this.msg && this.msg.payload && this.msg.payload.plcs) || [] },
+    unacked () { return this.msg.payload.alarms.filter(a => !a.acked && !a.shelvedUntil) }
+  },
   methods: {
     refused: plc => plc.signals.filter(s => s.refused).length,
     groups (plc) {
@@ -55,6 +59,7 @@ export default {
 <style>
 .sig { color: #e6e9ec; display: grid; gap: 24px; text-align: left; font-size: 15px; line-height: 1.4; }
 .sig-note { color: #a3abb3; margin: 0; }
+.sig-alarm { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 48px; padding: 8px 14px; border: 2px solid #f0b429; border-radius: 4px; color: inherit; text-decoration: none; } .sig-alarm span { margin-left: auto; color: #a3abb3; }
 .sig-find { display: grid; gap: 4px; max-width: 420px; color: #a3abb3; }
 .sig-find input { min-height: 44px; padding: 0 12px; border: 1px solid #66707a; border-radius: 4px; background: #15181b; color: #e6e9ec; font: inherit; }
 .sig section { display: grid; gap: 10px; }
@@ -70,5 +75,5 @@ export default {
 .sig dd small { display: block; font-size: 13px; font-weight: 400; color: #a3abb3; }
 .sig .on dd { background: #f4f6f8; color: #111; } .sig .none dd { color: #a3abb3; font-weight: 400; }
 .sig summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; text-decoration: underline; } .sig ul { margin: 0; padding-left: 20px; }
-.sig :is(input, summary):focus-visible { outline: 3px solid #8ab4d8; outline-offset: 2px; }
+.sig :is(a, input, summary):focus-visible { outline: 3px solid #8ab4d8; outline-offset: 2px; }
 </style>
