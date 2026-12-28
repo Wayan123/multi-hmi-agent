@@ -138,7 +138,7 @@ The Lines page expects the start and stop ladder of the examples. For any other 
    ```
 
 4. Set `HMI_FLOWS=live-flows-hall1.json` and the addresses of the PLCs in `.env`, run `npm start` and open <http://127.0.0.1:1880/dashboard/signals>. `GET /api/signals` returns the same data and the alarms as JSON.
-5. Compare the values with the online monitor of your PLC software. A wrong address can look like a valid value.
+5. [Compare the values](#compare-with-the-plc-software) with the online monitor of your PLC software. A wrong address can look like a valid value.
 
 A page keeps the code of the version that built it. After you update this repository or change the list, repeat step 3 with a new file name and change `HMI_FLOWS`.
 
@@ -159,6 +159,22 @@ If the PLC refuses an address, the page shows **Refused** and the reason next to
 The HMI listens on this computer only. To open it on the network, set `HMI_BIND`, `HMI_USER` and `HMI_PASSWORD_HASH` in `.env`; it refuses to start without a login. The login is sent over plain HTTP, so put an HTTPS proxy in front of it. Set `HMI_EDITOR=0` on an operator station.
 
 To change addresses or pages, edit `plcs.json`, `src/engine.js` or `src/ui`, then run `npm run build`. If you deploy changes in the flow editor instead, the next build overwrites them.
+
+### Compare with the PLC software
+
+Do this once for each new list, with the HMI running and the online monitor of your PLC software open:
+
+```sh
+npm run compare -- --receipt compared-hall1.json
+```
+
+It asks for each signal. Type the raw value that the PLC software shows, and only then does it show the value of the HMI. It reads the HMI only and never writes to the PLC.
+
+- Type numbers as the PLC software shows them: `-5`, `16#00FF`, `#00FF` or `&100`. Press Enter to skip a signal and `q` to stop.
+- For a difference, it names the usual cause if it finds one: swapped words of a 32-bit value, a wrong sign, or a value typed after scaling.
+- A match at 0 or Off is counted apart, because a wrong address often reads 0 too. Compare it again when the process gives it another value. Do not force values on a running machine for this.
+- Use `--plc omron` or `--find Level` for a part of the list. The receipt is optional, has no network addresses, and never replaces a file.
+- If the HMI has a login, set `HMI_USER` and `CHECK_PASSWORD` in the environment.
 
 ### Show values in real units
 
@@ -238,7 +254,7 @@ The Trends page shows the last 10 minutes or the last hour of up to four signals
 ## What was tested
 
 - `npm test` starts Node-RED with the published flows and reads all seven PLCs through the real PLC nodes. It checks every status bit, the start sequence, a guard trip and recovery after a dropped network. It passed on Windows with Node.js 24.15 and on Linux (WSL) with Node.js 22.22.
-- For signal lists, `npm test` also reads positive and negative numbers of 16 and 32 bits, `REAL` values and octal addresses through Node-RED, from simulators of S7comm, FINS, MC protocol, Modbus TCP and OPC UA. Alarms were checked for noise, short drops, broken sensors, lost connections and a restart. Trends were checked for peaks, gaps, a full hour and a clock that was set back. Scales were checked with both kinds of columns, reversed and out of range, and values with a valid signal that is on, off and unreadable. The simulators also refuse an address next to a good one, and accept it later. No list was read from a real PLC.
+- For signal lists, `npm test` also reads positive and negative numbers of 16 and 32 bits, `REAL` values and octal addresses through Node-RED, from simulators of S7comm, FINS, MC protocol, Modbus TCP and OPC UA. Alarms were checked for noise, short drops, broken sensors, lost connections and a restart. `compare.mjs` was checked with a list that had a wrong address, a wrong sign and swapped words. Trends were checked for peaks, gaps, a full hour and a clock that was set back. Scales were checked with both kinds of columns, reversed and out of range, and values with a valid signal that is on, off and unreadable. The simulators also refuse an address next to a good one, and accept it later. No list was read from a real PLC.
 - The pages were checked in Chromium at 1600 px and 390 px.
 - **CODESYS Control Win V3 x64 3.5.21.0**, 2026-12-27, with user management on: the HMI logged in over an encrypted connection as a user of the **Watch** group and read the native runtime running [example 01](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/codesys/01-digital-interlock). The displayed states and all eight variables matched the runtime in 14 steps, including the 3 s start delay, the guard and E-stop trips and no restart with Start held. The runtime refused every write by this user. A wrong password, an unknown PLC certificate and an untrusted HMI each showed their own message. The HMI reconnected 6 s after the stopped runtime was started again. Repeat the steps with [check-live.mjs](check-live.mjs).
 - In that test, the certificates were created and trusted as files in the runtime folder, and the user was added by script. The Security Screen steps above follow the CODESYS documentation and were not run.

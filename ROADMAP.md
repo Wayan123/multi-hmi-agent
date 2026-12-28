@@ -35,7 +35,7 @@ Before listing Haiwell as writable, import the generated `Haiwell_Conveyor_Test`
 | --- | --- |
 | [Read-only dashboard](examples/nodered/multi-plc/README.md) for S7comm, FINS, MC protocol 1E, Modbus TCP and OPC UA | Node-RED 5.0.12 reads all seven through the real PLC nodes from local protocol simulators, and recovers after a dropped network. A native CODESYS Control Win 3.5.21.0 runtime matched in 14 steps over an encrypted OPC UA login, with its user management on. A TwinCAT usermode runtime with TF6100 5.4.32 matched in the same 14 steps. No PLC hardware, Ethernet module or gateway was tested. |
 | [Signal page from a list](examples/nodered/multi-plc/README.md#show-your-own-signals), by command or the MCP tool `nodered_build_flows` | Reads the `signals.csv` format of multi-plc-agent. It has alarms for limits, failed sensors and lost connections, and trends of the last hour. Numbers, octal addresses, refused addresses, scales, alarms and lost connections were checked against simulators of five protocols. |
-| Next | Read one hardware PLC and compare each displayed bit with the vendor's online monitor. Read Sysmac through its own OPC UA server; so far only a simulator with node IDs from user examples was read. Read a generated signal page from a hardware PLC. Writing to a PLC is out of scope. |
+| Next | Read one hardware PLC and compare each displayed bit with the vendor's online monitor. Read Sysmac through its own OPC UA server; so far only a simulator with node IDs from user examples was read. Read a generated signal page from a hardware PLC, and keep the receipt of `npm run compare`. Writing to a PLC is out of scope. |
 
 ## Next brands
 

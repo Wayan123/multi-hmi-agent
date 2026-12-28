@@ -8,6 +8,7 @@ Build your signal pages again to get these changes.
 
 ### Added
 - [Trends](examples/nodered/multi-plc/README.md#trends): flows built from a signal list have a Trends page with the last 10 minutes or hour of up to four signals, their alarm limits, and gaps where there was no valid value. The history is kept in memory and starts again when the HMI restarts.
+- [Compare with the PLC software](examples/nodered/multi-plc/README.md#compare-with-the-plc-software): `npm run compare` asks for the values that the online monitor shows, compares them with the HMI, and explains swapped words, a wrong sign and similar mistakes. It can write a receipt.
 
 ## [0.3.0] - 2026-12-28
 
