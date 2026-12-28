@@ -224,10 +224,21 @@ Input cadangan,D103,INT,%,0,27648,0,100,,,off
 - Batas yang tidak mungkin dicapai sinyalnya menghentikan pembuatan.
 - Alarm ini hanya bekerja selama HMI berjalan, dan bergantung pada pembacaannya. Jangan memakainya untuk fungsi keselamatan atau sebagai satu-satunya pelindung mesin.
 
+### Grafik tren
+
+Halaman Trends menampilkan 10 menit atau 1 jam terakhir untuk maksimal empat sinyal, masing-masing satu grafik. Pilih sinyalnya di sana, atau tekan **Trend** di samping nilai di halaman Signals. Semua sinyal angka punya tren tanpa kolom tambahan.
+
+- Grafik punya satu titik setiap 5 detik, dari nilai terendah sampai tertinggi yang terbaca selama itu. Lonjakan singkat yang sempat dibaca HMI tetap terlihat.
+- Celah berarti tidak ada nilai yang valid: PLC terputus atau menolak alamatnya, atau `valid_signal` mati.
+- Garis putus-putus menunjukkan `alarm_low` dan `alarm_high`. Arahkan penunjuk ke grafik untuk membaca nilainya.
+- Sumbu tegak mengikuti nilai dan batasnya, jadi bandingkan angkanya, bukan kemiringan dua grafik. Nilai yang jauh di luar rentang digambar di tepi.
+- Riwayat disimpan di memori. Riwayat dimulai dari awal saat HMI dimulai ulang, dan bukan catatan untuk mutu atau audit.
+- `GET /api/trends` memberikan daftar sinyalnya. `GET /api/trends?signal=omron:Tekanan` memberikan titik-titik satu sinyal; ulangi `signal` untuk maksimal empat.
+
 ## Yang sudah diuji
 
 - `npm test` menjalankan Node-RED dengan flow yang diterbitkan dan membaca ketujuh PLC lewat node PLC asli. Tes ini memeriksa setiap bit status, urutan start, trip karena guard, dan pemulihan setelah jaringan putus. Tes ini lulus di Windows dengan Node.js 24.15 dan di Linux (WSL) dengan Node.js 22.22.
-- Untuk daftar sinyal, `npm test` juga membaca angka positif dan negatif 16 dan 32 bit, nilai `REAL`, dan alamat oktal lewat Node-RED, dari simulator S7comm, FINS, MC protocol, Modbus TCP, dan OPC UA. Alarm diperiksa untuk derau, bit yang mati sebentar, sensor putus, koneksi terputus, dan start ulang. Skala diperiksa dengan kedua jenis kolom, terbalik, dan di luar rentang, begitu juga nilai dengan sinyal validitas yang nyala, mati, dan tidak terbaca. Simulator juga menolak alamat yang menempel pada alamat yang benar, lalu menerimanya. Belum ada daftar yang dibaca dari PLC sungguhan.
+- Untuk daftar sinyal, `npm test` juga membaca angka positif dan negatif 16 dan 32 bit, nilai `REAL`, dan alamat oktal lewat Node-RED, dari simulator S7comm, FINS, MC protocol, Modbus TCP, dan OPC UA. Alarm diperiksa untuk derau, bit yang mati sebentar, sensor putus, koneksi terputus, dan start ulang. Tren diperiksa untuk lonjakan, celah, riwayat satu jam penuh, dan jam komputer yang dimundurkan. Skala diperiksa dengan kedua jenis kolom, terbalik, dan di luar rentang, begitu juga nilai dengan sinyal validitas yang nyala, mati, dan tidak terbaca. Simulator juga menolak alamat yang menempel pada alamat yang benar, lalu menerimanya. Belum ada daftar yang dibaca dari PLC sungguhan.
 - Halaman diperiksa di Chromium pada lebar 1600 px dan 390 px.
 - **CODESYS Control Win V3 x64 3.5.21.0**, 27 Desember 2026, dengan user management aktif: HMI login lewat koneksi terenkripsi sebagai user grup **Watch** dan membaca runtime asli yang menjalankan [contoh 01](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/codesys/01-digital-interlock). Status yang tampil dan kedelapan variabel cocok dengan runtime dalam 14 langkah, termasuk jeda start 3 detik, trip karena guard dan E-stop, serta tidak ada restart saat Start ditahan. Runtime menolak semua penulisan oleh user ini. Kata sandi yang salah, sertifikat PLC yang tidak dikenal, dan HMI yang belum dipercaya masing-masing menampilkan pesannya sendiri. HMI tersambung lagi 6 detik setelah runtime yang dimatikan dihidupkan kembali. Ulangi langkahnya dengan [check-live.mjs](check-live.mjs).
 - Pada uji itu, sertifikat dibuat dan dipercaya sebagai berkas di folder runtime, dan user ditambahkan lewat skrip. Langkah Security Screen di atas mengikuti dokumentasi CODESYS dan belum dijalankan.

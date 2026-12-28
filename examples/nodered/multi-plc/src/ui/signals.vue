@@ -14,7 +14,7 @@
           <h3>{{ g.title }}</h3>
           <dl>
             <div v-for="s in g.signals" :key="s.name" :class="{ on: s.value === true, none: s.value === null }">
-              <dt>{{ s.name }}<small>{{ s.address }}<template v-if="s.description"> · {{ s.description }}</template></small><small v-if="s.range" class="sig-why">Raw value {{ s.range }} the range {{ s.scale.min }} to {{ s.scale.max }}</small><small v-if="s.limit" class="sig-why">At or {{ s.limit === 'high' ? 'above' : 'below' }} the alarm limit {{ s.limits[s.limit] }}{{ s.unit ? ' ' + s.unit : '' }}</small><small v-if="s.refused || s.invalid" class="sig-why">{{ s.refused || s.invalid }}</small></dt>
+              <dt>{{ s.name }}<small>{{ s.address }}<template v-if="s.description"> · {{ s.description }}</template><template v-if="s.type !== 'BOOL'"> · <a href="./trends" :aria-label="'Trend of ' + s.name" @click="trend(p.id + ':' + s.name)">Trend</a></template></small><small v-if="s.range" class="sig-why">Raw value {{ s.range }} the range {{ s.scale.min }} to {{ s.scale.max }}</small><small v-if="s.limit" class="sig-why">At or {{ s.limit === 'high' ? 'above' : 'below' }} the alarm limit {{ s.limits[s.limit] }}{{ s.unit ? ' ' + s.unit : '' }}</small><small v-if="s.refused || s.invalid" class="sig-why">{{ s.refused || s.invalid }}</small></dt>
               <dd>{{ text(s) }}<small v-if="s.raw !== undefined">raw {{ raw(s) }}</small></dd>
             </div>
           </dl>
@@ -37,6 +37,12 @@ export default {
     unacked () { return this.msg.payload.alarms.filter(a => !a.acked && !a.shelvedUntil) }
   },
   methods: {
+    trend (key) { // the Trends page opens with this signal first
+      try {
+        const saved = JSON.parse(localStorage.getItem('hmi-trends')) || {}
+        localStorage.setItem('hmi-trends', JSON.stringify({ ...saved, picked: [key, ...(saved.picked || []).filter(k => k !== key)].slice(0, 4) }))
+      } catch {}
+    },
     refused: plc => plc.signals.filter(s => s.refused).length,
     groups (plc) {
       const wanted = this.find.toLowerCase()
@@ -70,6 +76,7 @@ export default {
 .sig dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 0 24px; margin: 0; }
 .sig dl div { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 48px; padding: 6px 0; border-bottom: 1px solid #2b3036; }
 .sig dt { min-width: 0; overflow-wrap: anywhere; } .sig dt small { display: block; font-size: 13px; color: #a3abb3; }
+.sig dt a { display: inline-block; min-height: 24px; color: #8ab4d8; }
 .sig .sig-why, .sig dt .sig-why { color: #f0b429; }
 .sig dd { margin: 0; flex: none; padding: 2px 10px; border: 1px solid transparent; border-radius: 4px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
 .sig dd small { display: block; font-size: 13px; font-weight: 400; color: #a3abb3; }

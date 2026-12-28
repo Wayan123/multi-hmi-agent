@@ -156,7 +156,7 @@ export function buildSignals (lists) {
   const configs = plcs.map(({ plc, signals, skipped }) => ({ id: plc.id, name: plc.name, protocol: plc.protocol, hostEnv: plc.hostEnv, portEnv: plc.portEnv, signals, skipped }))
   add('in-samples', { type: 'link in', z: core, name: 'PLC samples', links: plcs.map(({ plc }) => id(`out-${plc.id}`)), x: 95, y: 60, wires: [[id('signals')]] })
   add('tick', { type: 'inject', z: core, name: 'Every 0.5 s', props: [{ p: 'topic', vt: 'str' }], repeat: '0.5', crontab: '', once: true, onceDelay: 0.5, topic: 'tick', x: 130, y: 120, wires: [[id('signals')]] })
-  add('signals', func(core, 'Signals', `${source('alarms.js', 'signals.js')}
+  add('signals', func(core, 'Signals', `${source('alarms.js', 'signals.js', 'trends.js')}
 // ---- Node-RED glue ----
 const configs = context.get('configs')
 const samples = context.get('samples')
@@ -172,6 +172,9 @@ if (!state) {
 ${runCommand}
 const raised = check(state, values, now)
 ${save('{ alarms: state.alarms, events: state.events }')}
+const trends = global.get('trends') || newTrends()
+record(trends, values, now)
+global.set('trends', trends)
 const list = listed(state, configs)
 global.set('signals', { ...values, ...list })
 return [{ payload: { ...values, alarms: list.alarms } }, { payload: { ...list, plcs: configs.map(({ id, name }) => ({ id, name })) } }, notice(state, raised, configs, now)]`, {
@@ -184,11 +187,22 @@ for (const c of configs) {
 }
 context.set('configs', configs)
 context.set('samples', {})
+global.set('trends', undefined)
 context.set('alarms', undefined)`,
     x: 340, y: 100, wires: [[id('tpl-signals')], [id('tpl-alarms')], [id('notice')]]
   }))
   template(core, 'signals', group('signals', page('signals', 'Signals', 'format-list-bulleted', 1), 'Signals', 1), 'signals.vue', 610, 40)
   alarmPage(core, id('signals'), 2)
+  if (plcs.some(({ signals }) => signals.some(s => s.type !== 'BOOL'))) {
+    template(core, 'trends', group('trends', page('trends', 'Trends', 'chart-line', 3), 'Trends', 1), 'trends.vue', 610, 340)
+    add('trends-in', { type: 'http in', z: core, name: 'GET /api/trends', url: '/api/trends', method: 'get', upload: false, skipBodyParsing: false, swaggerDoc: '', x: 130, y: 340, wires: [[id('trends-fn')]] })
+    add('trends-fn', func(core, 'Trends', `${source('trends.js')}
+const trends = global.get('trends')
+const { signal } = msg.req.query
+msg.statusCode = trends ? 200 : 503
+msg.payload = trends ? trendData(trends, signal === undefined ? null : [signal].flat().map(String), Date.now()) : { error: 'starting' }
+return msg`, { x: 340, y: 340, wires: [[id('api-out')]] }))
+  }
   add('api-in', { type: 'http in', z: core, name: 'GET /api/signals', url: '/api/signals', method: 'get', upload: false, skipBodyParsing: false, swaggerDoc: '', x: 130, y: 280, wires: [[id('api-fn')]] })
   add('api-fn', func(core, 'Current values', "const data = global.get('signals')\nmsg.statusCode = data ? 200 : 503\nmsg.payload = data || { error: 'starting' }\nreturn msg", { x: 340, y: 280, wires: [[id('api-out')]] }))
   add('api-out', { type: 'http response', z: core, name: '', statusCode: '', headers: { 'cache-control': 'no-store' }, x: 550, y: 280, wires: [] })
