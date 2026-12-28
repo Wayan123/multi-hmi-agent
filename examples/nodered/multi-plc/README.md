@@ -224,10 +224,21 @@ Spare input,D103,INT,%,0,27648,0,100,,,off
 - A limit that the signal can never reach stops the build.
 - These alarms need this HMI to be running, and they depend on its polling. Do not use them for safety functions or as the only protection of a machine.
 
+### Trends
+
+The Trends page shows the last 10 minutes or the last hour of up to four signals, one chart each. Choose them there, or press **Trend** next to a value on the Signals page. Any signal with a number has a trend, without an extra column.
+
+- The chart has one point for every 5 s, from the lowest to the highest value read in that time. A short peak that the HMI read stays visible.
+- A gap means that there was no valid value: the PLC was lost or refused the address, or the `valid_signal` was off.
+- Dashed lines show `alarm_low` and `alarm_high`. Point at the chart to read a value.
+- The vertical axis follows the values and the limits, so compare the numbers, not the slope of two charts. A value far outside its range is drawn at the edge.
+- The history is kept in memory. It starts again when the HMI restarts, and it is not a record for quality or audits.
+- `GET /api/trends` lists the signals. `GET /api/trends?signal=omron:Pressure` returns the points of one signal; repeat `signal` for up to four.
+
 ## What was tested
 
 - `npm test` starts Node-RED with the published flows and reads all seven PLCs through the real PLC nodes. It checks every status bit, the start sequence, a guard trip and recovery after a dropped network. It passed on Windows with Node.js 24.15 and on Linux (WSL) with Node.js 22.22.
-- For signal lists, `npm test` also reads positive and negative numbers of 16 and 32 bits, `REAL` values and octal addresses through Node-RED, from simulators of S7comm, FINS, MC protocol, Modbus TCP and OPC UA. Alarms were checked for noise, short drops, broken sensors, lost connections and a restart. Scales were checked with both kinds of columns, reversed and out of range, and values with a valid signal that is on, off and unreadable. The simulators also refuse an address next to a good one, and accept it later. No list was read from a real PLC.
+- For signal lists, `npm test` also reads positive and negative numbers of 16 and 32 bits, `REAL` values and octal addresses through Node-RED, from simulators of S7comm, FINS, MC protocol, Modbus TCP and OPC UA. Alarms were checked for noise, short drops, broken sensors, lost connections and a restart. Trends were checked for peaks, gaps, a full hour and a clock that was set back. Scales were checked with both kinds of columns, reversed and out of range, and values with a valid signal that is on, off and unreadable. The simulators also refuse an address next to a good one, and accept it later. No list was read from a real PLC.
 - The pages were checked in Chromium at 1600 px and 390 px.
 - **CODESYS Control Win V3 x64 3.5.21.0**, 2026-12-27, with user management on: the HMI logged in over an encrypted connection as a user of the **Watch** group and read the native runtime running [example 01](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/codesys/01-digital-interlock). The displayed states and all eight variables matched the runtime in 14 steps, including the 3 s start delay, the guard and E-stop trips and no restart with Start held. The runtime refused every write by this user. A wrong password, an unknown PLC certificate and an untrusted HMI each showed their own message. The HMI reconnected 6 s after the stopped runtime was started again. Repeat the steps with [check-live.mjs](check-live.mjs).
 - In that test, the certificates were created and trusted as files in the runtime folder, and the user was added by script. The Security Screen steps above follow the CODESYS documentation and were not run.

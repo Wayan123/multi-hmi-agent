@@ -18,6 +18,7 @@ import { serveS7 } from '../sim/s7.mjs'
 const require = createRequire(import.meta.url)
 const { command, listed } = require('../src/alarms.js')
 const { alarmState, check, problem, sample, view } = require('../src/signals.js')
+const { newTrends, POINTS, record, STEP_MS, trendData } = require('../src/trends.js')
 const { answer, lose, newPoll, refuse, tick } = require('../src/poll.js')
 const plc = id => plcs.find(p => p.id === id)
 const data = mkdtempSync(path.join(tmpdir(), 'hmi-signals-'))
@@ -216,6 +217,58 @@ test('a lost PLC raises one alarm and keeps the others, and a restart keeps the 
   assert.deepEqual(alarmRig('signal,address,type\nLevel,D1,INT\n', saved).active, ['comm']) // the limit was removed from the list
 })
 
+test('a trend keeps short peaks and gaps, for one hour', () => {
+  const trends = newTrends()
+  const start = 1000 * STEP_MS
+  const signal = { name: 'Level', type: 'INT', unit: '%', scale: { factor: -0.1, offset: 100, decimals: 1, min: 0, max: 1000 }, limits: { high: 90 } }
+  const add = (ms, value, more = {}) => record(trends, { plcs: [{ id: 'x', name: 'PLC', live: true, signals: [{ ...signal, value, ...more }, { name: 'Run', type: 'BOOL', value: true }] }] }, start + ms)
+  const read = () => trendData(trends, ['x:Level'], start).series[0]
+  add(0, 50); add(500, 80); add(1000, 40)
+  add(STEP_MS, null, { invalid: 'Ok is off' })
+  assert.deepEqual([read().value, read().state], [null, 'Not valid'])
+  add(3 * STEP_MS, 60) // nothing arrived during step 2
+  const { low, high, ...line } = read()
+  assert.deepEqual([low.length, low.slice(-4), high.slice(-4)], [POINTS, [40, null, null, 60], [80, null, null, 60]])
+  assert.deepEqual([line.span, line.limits, line.value, line.state, line.decimals], [[0, 100], { high: 90 }, 60, null, 1])
+  assert.deepEqual(trendData(trends, null, start).signals.map(s => s.key), ['x:Level'])
+
+  add((POINTS - 1) * STEP_MS, 70)
+  assert.deepEqual([read().low[0], read().low.at(-1)], [40, 70])
+  add(POINTS * STEP_MS, 70)
+  assert.equal(read().low[0], null) // the oldest step was a gap; the first one is gone
+  add(5 * POINTS * STEP_MS, 10) // the computer slept
+  assert.deepEqual(read().low.filter(v => v !== null), [10])
+  add(0, 20) // the clock was set back
+  assert.deepEqual(read().low.filter(v => v !== null), [20])
+})
+
+test('a trend request returns at most four known signals', () => {
+  const trends = newTrends()
+  record(trends, { plcs: [{ id: 'x', name: 'PLC', live: false, signals: Array.from({ length: 6 }, (_, i) => ({ name: `S${i}`, type: 'INT', value: null })) }] }, 1e6)
+  const names = keys => trendData(trends, keys, 1e6).series.map(s => `${s.name} ${s.state}`)
+  assert.deepEqual(names(['x:S5', 'x:S5', '__proto__', 'x:none', 'x:S1']), ['S5 No data', 'S1 No data'])
+  assert.equal(names([0, 1, 2, 3, 4, 5].map(i => `x:S${i}`)).length, 4)
+  const pages = rows => buildSignals({ delta: list(rows) }).nodes.filter(n => n.type === 'ui-page').map(n => n.name)
+  assert.deepEqual(pages([['A', 'X0', 'BOOL']]), ['Signals', 'Alarms']) // nothing to draw
+  assert.deepEqual(pages([['A', 'D0', 'INT']]), ['Signals', 'Alarms', 'Trends'])
+})
+
+test('a chart breaks its line at a gap, and draws a failed sensor at the edge', async () => {
+  const code = /<script>([^]*)<\/script>/.exec(readFileSync(path.join(ROOT, 'src/ui/trends.vue'), 'utf8'))[1]
+  const { methods } = (await import('data:text/javascript,' + encodeURIComponent(code))).default
+  const page = { ...methods, minutes: 10, at: null, data: { end: 600000, stepMs: 5000 } }
+  const chart = (points, more) => page.chart({ name: 'A', unit: 'mA', decimals: 1, limits: {}, span: [4, 20], low: points, high: points, ...more })
+  const empty = Array(116).fill(null)
+  const c = chart([...empty, 8, null, 12, 12.04])
+  assert.equal(c.shapes.length, 2)
+  assert.match(page.readout(c), /^Lowest 8.0 mA, highest 12.0 mA, change since .*: \+4.0 mA$/)
+  assert.match(page.readout(chart([...empty, 8.04, 8, 8, 8])), /: 0.0 mA$/) // not -0.0
+  const broken = chart([...empty, 12, 12, -83.4, 12], { limits: { low: 5 } })
+  assert.equal(broken.lowest, -83.4)
+  assert.ok(broken.ticks.every(t => +t.text >= 0) && broken.lines[0].y < 100)
+  assert.equal(chart(Array(120).fill(null)).first, undefined)
+})
+
 test('an address the PLC cannot have, or a type that does not fit it, is not read', () => {
   const refuses = (id, address, type, reason) => assert.throws(() => parseAddress(plc(id), address, type), reason, `${id} ${address} ${type}`)
   refuses('siemens', 'IW96', 'DINT', /different sizes/)
@@ -388,6 +441,11 @@ test('every protocol returns exact values through Node-RED, and names each addre
     assert.deepEqual(['D100', 'D102'].map(a => seen.omron.signals.find(s => s.address === a).value), [-5, null])
     for (const [id, [, , , reason]] of Object.entries(refused)) assert.deepEqual([bad(seen[id]).value, bad(seen[id]).refused], [null, reason], id)
     assert.deepEqual([bad(seen.twincat).value, /Not published/.test(bad(seen.twincat).refused)], [null, true])
+    const trend = async query => (await fetch('http://127.0.0.1:22880/api/trends' + query)).json()
+    assert.equal((await trend('')).signals.length, Object.values(lists).flat().filter(s => s.type !== 'BOOL').length)
+    const { series } = await trend('?signal=omron:omron3&signal=omron:omron5')
+    assert.deepEqual(series.map(s => [s.value, s.state, s.high.at(-1)]), [[-5, null, -5], [null, 'Not valid', null]])
+    assert.equal((await trend('?signal=siemens:siemens2')).series[0].value, -123.4)
     const alarms = () => page.alarms.filter(a => !a.cleared).map(a => a.key).sort()
     await until(() => alarms().length >= 2)
     assert.deepEqual(alarms(), ['omron:low:omron3', 'omron:valid:omron1'])

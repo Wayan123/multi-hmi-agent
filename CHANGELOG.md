@@ -4,6 +4,11 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+Build your signal pages again to get these changes.
+
+### Added
+- [Trends](examples/nodered/multi-plc/README.md#trends): flows built from a signal list have a Trends page with the last 10 minutes or hour of up to four signals, their alarm limits, and gaps where there was no valid value. The history is kept in memory and starts again when the HMI restarts.
+
 ## [0.3.0] - 2026-12-28
 
 Pages built from a signal list now raise alarms for failed sensors, a lost PLC and your own limits. They were checked with simulators only, not with PLC hardware. Do not use them for safety functions.
