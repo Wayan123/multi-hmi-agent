@@ -4,13 +4,31 @@ All notable changes to this project. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
-Build your signal pages again to get these changes. Lists with a raw range or `valid_signal` then raise alarms without any change to the list.
+## [0.3.0] - 2026-12-28
+
+Pages built from a signal list now raise alarms for failed sensors, a lost PLC and your own limits. They were checked with simulators only, not with PLC hardware. Do not use them for safety functions.
+
+### Before you update
+- **Build your signal pages again to get alarms.** An old page still runs and shows the same values, but it has no alarms. Run `node signals.mjs` with a new file name and change `HMI_FLOWS` in `.env`.
+- **Expect alarms without changing your list.** A signal with a raw range or a `valid_signal` has them after the build. Write `off` in the new column `alarm` for an input without a sensor.
+- **Check your own lists for these column names:** `alarm`, `alarm_low` and `alarm_high`. Version 0.2.0 ignored them. Now a doubtful entry stops the build with a message that names the signal.
+
+Alarms and events saved by the Lines page of 0.2.0 are kept. The screen inspection, and the Weintek and Haiwell tools did not change.
 
 ### Added
-- [Alarms for signals](examples/nodered/multi-plc/README.md#alarms-for-signals): flows built from a signal list have an Alarms page and show a notice on every page. Alarms cover failed sensors, values that are not valid, a lost PLC, and your own limits in the columns `alarm_low` and `alarm_high`. Write `off` in the column `alarm` for a spare input.
+- [Alarms for signals](examples/nodered/multi-plc/README.md#alarms-for-signals): an Alarms page to acknowledge or shelve alarms, with an event log that survives a restart. A new alarm shows a notice on every page. `GET /api/signals` also returns the alarms and events.
+- Alarms for a lost PLC, a raw value far outside its range, a value that is not valid, and a signal with alarms that the PLC refuses.
+- Limits in the columns `alarm_low` and `alarm_high`, in the unit that the page shows.
+- Signal alarms wait 2 s before they appear and 10 s before they clear, so noise does not repeat them. A lost PLC is reported after 3 s without data.
 
 ### Fixed
 - A new alarm notice no longer hides the alarms of the notice it replaces. This also applies to the Lines page.
+
+### Known issues
+- An analog module that cannot report values far outside its range never raises the range alarm.
+- An error bit, where on means a fault, cannot be used as `valid_signal`.
+- If a validity bit stays off for longer than 0.5 s during each sensor request, the page still switches between the value and **Not valid**. The request time of a real sensor was not measured.
+- The known issues of 0.1.0 still apply.
 
 ## [0.2.0] - 2026-12-27
 
@@ -74,6 +92,7 @@ First release. It has a read-only web HMI for seven PLCs, an MCP server that ins
 - The Haiwell editor runs as Administrator and shows no usable controls to automation, so the agent cannot build a project in it. The [conveyor example](docs/operations/haiwell-path-a-import.md) waits for a seed export from the editor.
 - `npm audit` reports issues inside Node-RED 5.0.12, the latest version. [Which parts are affected](examples/nodered/multi-plc/README.md#limits).
 
-[Unreleased]: https://github.com/Wayan123/multi-hmi-agent/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Wayan123/multi-hmi-agent/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Wayan123/multi-hmi-agent/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Wayan123/multi-hmi-agent/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Wayan123/multi-hmi-agent/releases/tag/v0.1.0
