@@ -138,7 +138,7 @@ Halaman Lines hanya cocok untuk ladder start dan stop dari contoh. Untuk program
    ```
 
 4. Isi `HMI_FLOWS=live-flows-hall1.json` dan alamat PLC di `.env`, jalankan `npm start`, lalu buka <http://127.0.0.1:1880/dashboard/signals>. `GET /api/signals` memberikan data yang sama beserta alarmnya dalam JSON.
-5. Cocokkan nilainya dengan monitor online di perangkat lunak PLC Anda. Alamat yang salah bisa terlihat seperti nilai yang benar.
+5. [Cocokkan nilainya](#mencocokkan-dengan-software-plc) dengan monitor online di software PLC Anda. Alamat yang salah bisa terlihat seperti nilai yang benar.
 
 Halaman menyimpan kode dari versi yang membuatnya. Setelah memperbarui repositori ini atau mengubah daftarnya, ulangi langkah 3 dengan nama berkas baru, lalu ganti `HMI_FLOWS`.
 
@@ -159,6 +159,22 @@ Bila PLC menolak sebuah alamat, halaman menampilkan **Refused** beserta alasanny
 HMI hanya bisa dibuka dari komputer ini. Untuk membukanya di jaringan, isi `HMI_BIND`, `HMI_USER`, dan `HMI_PASSWORD_HASH` di `.env`; tanpa login, HMI menolak dijalankan. Login dikirim lewat HTTP biasa, jadi pasang proxy HTTPS di depannya. Isi `HMI_EDITOR=0` di komputer operator.
 
 Untuk mengubah alamat atau halaman, sunting `plcs.json`, `src/engine.js`, atau `src/ui`, lalu jalankan `npm run build`. Perubahan yang Anda deploy lewat editor flow akan tertimpa oleh build berikutnya.
+
+### Mencocokkan dengan software PLC
+
+Lakukan sekali untuk setiap daftar baru, selagi HMI berjalan dan monitor online di software PLC Anda terbuka:
+
+```sh
+npm run compare -- --receipt compared-hall1.json
+```
+
+Alat ini menanyakan sinyal satu per satu. Ketik nilai mentah yang tampil di software PLC, dan baru sesudahnya nilai HMI ditampilkan. Alat ini hanya membaca HMI dan tidak pernah menulis ke PLC.
+
+- Ketik angka seperti yang tampil di software PLC: `-5`, `16#00FF`, `#00FF`, atau `&100`. Tekan Enter untuk melewati sinyal dan `q` untuk berhenti.
+- Bila berbeda, alat ini menyebut penyebab umumnya kalau ditemukan: urutan kata terbalik pada nilai 32-bit, salah tanda, atau yang diketik nilai setelah skala.
+- Kecocokan pada 0 atau Off dihitung terpisah, karena alamat yang salah pun sering terbaca 0. Cocokkan lagi saat proses memberinya nilai lain. Jangan memaksa nilai di mesin yang sedang berjalan untuk ini.
+- Pakai `--plc omron` atau `--find Level` untuk sebagian daftar. Berkas buktinya opsional, tidak memuat alamat jaringan, dan tidak pernah menimpa berkas lain.
+- Bila HMI memakai login, isi `HMI_USER` dan `CHECK_PASSWORD` di environment.
 
 ### Menampilkan nilai dalam satuan sebenarnya
 
@@ -238,7 +254,7 @@ Halaman Trends menampilkan 10 menit atau 1 jam terakhir untuk maksimal empat sin
 ## Yang sudah diuji
 
 - `npm test` menjalankan Node-RED dengan flow yang diterbitkan dan membaca ketujuh PLC lewat node PLC asli. Tes ini memeriksa setiap bit status, urutan start, trip karena guard, dan pemulihan setelah jaringan putus. Tes ini lulus di Windows dengan Node.js 24.15 dan di Linux (WSL) dengan Node.js 22.22.
-- Untuk daftar sinyal, `npm test` juga membaca angka positif dan negatif 16 dan 32 bit, nilai `REAL`, dan alamat oktal lewat Node-RED, dari simulator S7comm, FINS, MC protocol, Modbus TCP, dan OPC UA. Alarm diperiksa untuk derau, bit yang mati sebentar, sensor putus, koneksi terputus, dan start ulang. Tren diperiksa untuk lonjakan, celah, riwayat satu jam penuh, dan jam komputer yang dimundurkan. Skala diperiksa dengan kedua jenis kolom, terbalik, dan di luar rentang, begitu juga nilai dengan sinyal validitas yang nyala, mati, dan tidak terbaca. Simulator juga menolak alamat yang menempel pada alamat yang benar, lalu menerimanya. Belum ada daftar yang dibaca dari PLC sungguhan.
+- Untuk daftar sinyal, `npm test` juga membaca angka positif dan negatif 16 dan 32 bit, nilai `REAL`, dan alamat oktal lewat Node-RED, dari simulator S7comm, FINS, MC protocol, Modbus TCP, dan OPC UA. Alarm diperiksa untuk derau, bit yang mati sebentar, sensor putus, koneksi terputus, dan start ulang. `compare.mjs` diperiksa dengan daftar yang alamat, tanda, dan urutan katanya sengaja salah. Tren diperiksa untuk lonjakan, celah, riwayat satu jam penuh, dan jam komputer yang dimundurkan. Skala diperiksa dengan kedua jenis kolom, terbalik, dan di luar rentang, begitu juga nilai dengan sinyal validitas yang nyala, mati, dan tidak terbaca. Simulator juga menolak alamat yang menempel pada alamat yang benar, lalu menerimanya. Belum ada daftar yang dibaca dari PLC sungguhan.
 - Halaman diperiksa di Chromium pada lebar 1600 px dan 390 px.
 - **CODESYS Control Win V3 x64 3.5.21.0**, 27 Desember 2026, dengan user management aktif: HMI login lewat koneksi terenkripsi sebagai user grup **Watch** dan membaca runtime asli yang menjalankan [contoh 01](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/codesys/01-digital-interlock). Status yang tampil dan kedelapan variabel cocok dengan runtime dalam 14 langkah, termasuk jeda start 3 detik, trip karena guard dan E-stop, serta tidak ada restart saat Start ditahan. Runtime menolak semua penulisan oleh user ini. Kata sandi yang salah, sertifikat PLC yang tidak dikenal, dan HMI yang belum dipercaya masing-masing menampilkan pesannya sendiri. HMI tersambung lagi 6 detik setelah runtime yang dimatikan dihidupkan kembali. Ulangi langkahnya dengan [check-live.mjs](check-live.mjs).
 - Pada uji itu, sertifikat dibuat dan dipercaya sebagai berkas di folder runtime, dan user ditambahkan lewat skrip. Langkah Security Screen di atas mengikuti dokumentasi CODESYS dan belum dijalankan.

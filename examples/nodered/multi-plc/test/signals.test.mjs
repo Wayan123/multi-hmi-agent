@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
 import { parseAddress, reader } from '../drivers.mjs'
+import { judge, parseEntry } from '../compare.mjs'
 import { buildSignals, parseSignals } from '../signals.mjs'
 import { plcs, ROOT } from '../sim/index.mjs'
 import { serveFins } from '../sim/fins.mjs'
@@ -269,6 +270,31 @@ test('a chart breaks its line at a gap, and draws a failed sensor at the edge', 
   assert.equal(chart(Array(120).fill(null)).first, undefined)
 })
 
+test('a typed value is compared as the PLC software shows it', () => {
+  const values = (type, ...texts) => texts.map(text => parseEntry(text, type).value)
+  assert.deepEqual(values('BOOL', '1', 'ON', 'false'), [true, true, false])
+  assert.deepEqual(values('INT', '-5', '&100', 'K-3', '16#FFFB', '#8000', 'H7f'), [-5, 100, -3, -5, -32768, 127])
+  assert.deepEqual(values('WORD', '0xFFFB'), [65531])
+  for (const [type, text] of [['BOOL', '2'], ['INT', '1.5'], ['INT', '1,5'], ['INT', '16#12345'], ['REAL', '#FF'], ['REAL', 'x']]) assert.throws(() => parseEntry(text, type), Error, `${type} ${text}`)
+  const compare = (text, reads, type, scale) => { const { result, text: why } = judge(parseEntry(text, type), [reads].flat(), { type, scale }); return why ? `${result}: ${why}` : result }
+  assert.equal(compare('21.5', 21.4583, 'REAL'), 'match')
+  assert.match(compare('21.5', 21.6, 'REAL'), /^different: Check the address/)
+  assert.equal(compare('105', [100, 110], 'INT'), 'match') // it moved while the person was typing
+  assert.match(compare('111', [100, 110], 'INT'), /^unclear: The value is moving/)
+  assert.match(compare('111', [110, 110], 'INT'), /^different/)
+  assert.match(compare('0', 0, 'INT'), /^zero/)
+  assert.match(compare('off', false, 'BOOL'), /^zero/)
+  assert.match(compare('on', [false, true], 'BOOL'), /^unclear/)
+  assert.match(compare('on', false, 'BOOL'), /^different: .*inverted/)
+  assert.match(compare('60000', -5536, 'INT'), /other sign. Use the data type UINT/)
+  assert.match(compare('-70000', 0xee90fffe, 'UDINT'), /other order/)
+  assert.match(compare('70000', 0x11700001, 'DINT'), /two words are in the other order/)
+  assert.match(compare('1.5', Buffer.from([0, 0, 0x3f, 0xc0]).readFloatBE(), 'REAL'), /two words are in the other order/)
+  assert.match(compare('258', 513, 'INT'), /two bytes are in the other order/)
+  assert.match(compare('7', 0x00010007, 'DINT'), /one half of the 32-bit value/)
+  assert.match(compare('50', 13824, 'INT', { factor: 100 / 27648, offset: 0, decimals: 1 }), /after scaling/)
+})
+
 test('an address the PLC cannot have, or a type that does not fit it, is not read', () => {
   const refuses = (id, address, type, reason) => assert.throws(() => parseAddress(plc(id), address, type), reason, `${id} ${address} ${type}`)
   refuses('siemens', 'IW96', 'DINT', /different sizes/)
@@ -446,6 +472,19 @@ test('every protocol returns exact values through Node-RED, and names each addre
     const { series } = await trend('?signal=omron:omron3&signal=omron:omron5')
     assert.deepEqual(series.map(s => [s.value, s.state, s.high.at(-1)]), [[-5, null, -5], [null, 'Not valid', null]])
     assert.equal((await trend('?signal=siemens:siemens2')).series[0].value, -123.4)
+    const receipt = path.join(data, 'receipt.json')
+    const compare = (typed, ...args) => new Promise(resolve => { // values of `cases`, one of them wrong
+      const run = spawn(process.execPath, ['compare.mjs', '--receipt', receipt, ...args], { cwd: ROOT, env: { ...clean, HMI_PORT: '22880' } })
+      let text = ''
+      for (const stream of [run.stdout, run.stderr]) stream.on('data', d => { text += d })
+      run.on('close', code => resolve({ code, text }))
+      run.stdin.end(typed.join('\n') + '\n')
+    })
+    const compared = await compare(['1', 'off', '9', '65000', '-100000', '21.5', '1'], '--plc', 'siemens')
+    const { counts, results } = JSON.parse(readFileSync(receipt, 'utf8'))
+    assert.deepEqual([compared.code, counts], [1, { match: 5, zero: 1, different: 1, unclear: 0, unreadable: 1, notCompared: 0 }], compared.text)
+    assert.deepEqual(results.filter(r => r.result === 'different').map(r => [r.address, r.typed, r.hmi]), [['%IW96', 9, -1234]])
+    assert.match((await compare([])).text, /EEXIST|already exists/)
     const alarms = () => page.alarms.filter(a => !a.cleared).map(a => a.key).sort()
     await until(() => alarms().length >= 2)
     assert.deepEqual(alarms(), ['omron:low:omron3', 'omron:valid:omron1'])

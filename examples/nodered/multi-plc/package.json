@@ -10,6 +10,7 @@
     "build": "node build.mjs",
     "demo": "node demo.mjs",
     "start": "node --env-file-if-exists=.env node_modules/node-red/red.js --settings settings.cjs",
+    "compare": "node --env-file-if-exists=.env compare.mjs",
     "test": "node --test test/engine.test.cjs test/signals.test.mjs test/opcua.test.mjs test/hmi.test.mjs"
   },
   "dependencies": {
