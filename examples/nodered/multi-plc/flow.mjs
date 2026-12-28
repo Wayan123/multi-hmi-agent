@@ -7,8 +7,24 @@ import { fileURLToPath } from 'node:url'
 export const ROOT = path.dirname(fileURLToPath(import.meta.url))
 export const POLL_S = 0.5
 export const read = file => readFileSync(path.join(ROOT, file), 'utf8')
+/** Files of src joined for a function node, which has neither require nor module. */
+export const source = (...files) => files.map(file => read(`src/${file}`).replace(/\nconst \{[^\n]*= require\([^\n]*\n/, '\n').replace(/\nif \(typeof module[^\n]*\n/, '\n')).join('\n')
 export const flowId = name => createHash('sha256').update(name).digest('hex').slice(0, 16)
 export const allPlcs = () => JSON.parse(read('plcs.json')).plcs
+
+/** Function node code: run a command from the Alarms page on `state`. */
+export const runCommand = `if (msg.topic === 'command') {
+  const client = msg._client || {}
+  const by = client.user?.name || client.user?.username || (client.socketIp ? \`station \${client.socketIp.replace('::ffff:', '')}\` : 'operator')
+  command(state, msg.payload, now, by)
+}`
+/** Function node code: save the state to disk after each event, and at least every minute. */
+export const save = saved => `const events = state.events[0]?.at || 0
+if (events !== context.get('savedAt') || msg.topic === 'command' || now - (context.get('savedTime') || 0) > 60000) {
+  context.set('saved', ${saved}, 'disk')
+  context.set('savedAt', events)
+  context.set('savedTime', now)
+}`
 
 export function newFlow () {
   const id = flowId
@@ -24,6 +40,13 @@ export function newFlow () {
   const page = (key, name, icon, order) => add(`page-${key}`, { type: 'ui-page', name, ui, path: `/${key}`, icon, layout: 'grid', theme, breakpoints, order, className: '', visible: 'true', disabled: 'false' })
   const group = (key, pageId, name, order, showTitle = false) => add(`group-${key}`, { type: 'ui-group', name, page: pageId, width: '12', height: '1', order, showTitle, className: '', visible: 'true', disabled: 'false', groupType: 'default' })
   const template = (z, key, groupId, file, x, y, wires = []) => add(`tpl-${key}`, { type: 'ui-template', z, group: groupId, page: '', ui: '', name: file.replace('.vue', ''), order: 1, width: '0', height: '0', head: '', format: read(`src/ui/${file}`), storeOutMessages: true, passthru: false, resendOnRefresh: true, templateScope: 'local', className: '', x, y, wires: [wires] })
+
+  /** Alarms page and notice. Commands from the page go to `target` with the topic "command"; they change the alarm list only. */
+  function alarmPage (z, target, order) {
+    template(z, 'alarms', group('alarms', page('alarms', 'Alarms', 'bell-outline', order), 'Alarms', 1), 'alarms.vue', 610, 80, [id('cmd')])
+    add('cmd', { type: 'change', z, name: 'Alarm command', rules: [{ t: 'set', p: 'topic', pt: 'msg', to: 'command', tot: 'str' }], x: 340, y: 180, wires: [[target]] })
+    add('notice', { type: 'ui-notification', z, ui, position: 'bottom center', colorDefault: false, color: '#c62828', displayTime: '8', showCountdown: true, outputs: 0, allowDismiss: true, dismissText: 'Close', allowConfirm: false, confirmText: 'Confirm', raw: false, className: '', name: 'New urgent alarm', x: 640, y: 120, wires: [] })
+  }
 
   /** One tab that reads a PLC and sends { topic: 'sample', line, tags, refused } or { topic: 'problem', line, problem } to the link node "in-samples". */
   function plcTab (plc, driver, info) {
@@ -43,5 +66,5 @@ export function newFlow () {
     add(`out-${plc.id}`, { type: 'link out', z, name: `${plc.id} sample`, mode: 'link', links: [id('in-samples')], x: 560, y: 80, wires: [] })
   }
 
-  return { nodes, ui, add, tab, func, page, group, template, plcTab }
+  return { nodes, ui, add, tab, func, page, group, template, alarmPage, plcTab }
 }

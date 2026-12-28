@@ -1,6 +1,6 @@
 // Turns a list of signals into Node-RED read nodes for one PLC. There is no write node in any driver.
 // A signal is { key, address, type }.
-import { flowId as id, POLL_S, read } from './flow.mjs'
+import { flowId as id, POLL_S, source } from './flow.mjs'
 
 /** Supported data types and the 16-bit words each one takes. */
 export const TYPES = { BOOL: 0, INT: 1, UINT: 1, WORD: 1, DINT: 2, UDINT: 2, DWORD: 2, REAL: 2 }
@@ -189,7 +189,7 @@ const refusal = text => {
 }
 
 /** Code of the "Poll" function node. Output 1 asks the read node, output 2 sends a complete sample. */
-const pollCode = (plc, { groups, code, reconnect }) => `${read('src/poll.js').replace(/\nif \(typeof module[^\n]*\n/, '\n')}
+const pollCode = (plc, { groups, code, reconnect }) => `${source('poll.js')}
 // ---- ${plc.protocol} ----
 const groups = [
 ${groups.map(g => `  ${JSON.stringify(g)}`).join(',\n')}

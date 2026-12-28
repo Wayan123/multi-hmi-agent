@@ -137,7 +137,7 @@ Halaman Lines hanya cocok untuk ladder start dan stop dari contoh. Untuk program
    node signals.mjs delta=signals.csv siemens=press.csv --out live-flows-hall1.json
    ```
 
-4. Isi `HMI_FLOWS=live-flows-hall1.json` dan alamat PLC di `.env`, jalankan `npm start`, lalu buka <http://127.0.0.1:1880/dashboard/signals>. `GET /api/signals` memberikan data yang sama dalam JSON.
+4. Isi `HMI_FLOWS=live-flows-hall1.json` dan alamat PLC di `.env`, jalankan `npm start`, lalu buka <http://127.0.0.1:1880/dashboard/signals>. `GET /api/signals` memberikan data yang sama beserta alarmnya dalam JSON.
 5. Cocokkan nilainya dengan monitor online di perangkat lunak PLC Anda. Alamat yang salah bisa terlihat seperti nilai yang benar.
 
 Halaman menyimpan kode dari versi yang membuatnya. Setelah memperbarui repositori ini atau mengubah daftarnya, ulangi langkah 3 dengan nama berkas baru, lalu ganti `HMI_FLOWS`.
@@ -176,7 +176,7 @@ Level tangki,D102,INT,%,,0,27648,0,100
 ```
 
 - Nilai mentah tetap tampil di bawah nilai berskala, jadi Anda bisa mencocokkannya dengan software PLC.
-- Nilai mentah di luar `raw_min` sampai `raw_max` diberi tanda. Nilai berskalanya tetap tampil, tetapi bisa jadi tidak berarti: kabel sensor yang putus sering terlihat seperti ini. Halaman tidak membunyikan alarm untuk itu.
+- Nilai mentah di luar `raw_min` sampai `raw_max` diberi tanda. Nilai berskalanya tetap tampil, tetapi bisa jadi tidak berarti: kabel sensor yang putus sering terlihat seperti ini. Bila jauh di luar rentang, [alarm](#alarm-untuk-sinyal) juga muncul.
 - Untuk sinyal terbalik, tukar `value_min` dan `value_max`.
 - Tulis angka dengan titik desimal. Skala yang tidak lengkap, koma desimal, atau satuan seperti `0.1 degC` di samping skala menghentikan pembuatan, dan pesannya menyebut nama sinyalnya.
 - Di `GET /api/signals`, `value` adalah nilai berskala dan `raw` adalah nilai dari PLC.
@@ -197,10 +197,37 @@ Tekanan valid,W0.01,BOOL,,,,,,
 - Bila protokol PLC sama sekali tidak bisa membaca bit itu, nilainya tidak dimasukkan ke halaman. Pesan pembuatan menyebut kedua sinyal.
 - Nilai dan bitnya bisa berasal dari permintaan yang berbeda, jadi perubahan bisa terlihat terlambat satu pembaruan (0,5 detik).
 
+### Alarm untuk sinyal
+
+Flow ini juga punya halaman Alarms. Alarm baru memunculkan pemberitahuan di semua halaman. Anda bisa mengakuinya, atau menundanya 10 menit. Daftarnya tetap tersimpan setelah dimulai ulang. Halaman ini tidak pernah menulis ke PLC.
+
+| Alarm | Kapan muncul |
+| --- | --- |
+| No valid data from the PLC | Tidak ada pembacaan selama 3 detik |
+| Far outside its range | Nilai mentah lebih dari 2% di bawah `raw_min` atau 5% di atas `raw_max`, dihitung dari seluruh rentang |
+| Not valid | `valid_signal` mati atau tidak terbaca. Nilai yang memakai bit yang sama berbagi satu alarm |
+| Batas tercapai | Nilai yang tampil mencapai `alarm_low` atau `alarm_high` |
+| Cannot be read | PLC menolak sinyal yang punya salah satu alarm di atas |
+
+Tulis batasnya dalam satuan yang tampil di halaman. Boleh salah satu atau keduanya:
+
+```csv
+signal,reference,data_type,unit,raw_min,raw_max,value_min,value_max,alarm_low,alarm_high,alarm
+Level tangki,D102,INT,%,0,27648,0,100,10,90,
+Input cadangan,D103,INT,%,0,27648,0,100,,,off
+```
+
+- Sinyal yang punya rentang atau `valid_signal` langsung punya alarm tanpa kolom tambahan. Tulis `off` di kolom `alarm` untuk nilai yang tidak dipasangi sensor, misalnya input cadangan.
+- Alarm muncul setelah 2 detik dan pulih setelah nilainya baik selama 10 detik, jadi derau tidak memunculkannya berulang kali. Tanda di halaman muncul seketika.
+- Untuk 4–20 mA, alarm rentang muncul di bawah 3,68 mA dan di atas 20,8 mA. Transmiter yang mengikuti NAMUR NE 43 mengukur dari 3,8 sampai 20,5 mA dan melaporkan kerusakannya di luar 3,6 sampai 21 mA. Modul yang tidak bisa melaporkan nilai sejauh itu tidak akan memunculkannya.
+- Selama sensor rusak atau PLC terputus, alarm batas tetap seperti keadaan terakhirnya.
+- Batas yang tidak mungkin dicapai sinyalnya menghentikan pembuatan.
+- Alarm ini hanya bekerja selama HMI berjalan, dan bergantung pada pembacaannya. Jangan memakainya untuk fungsi keselamatan atau sebagai satu-satunya pelindung mesin.
+
 ## Yang sudah diuji
 
 - `npm test` menjalankan Node-RED dengan flow yang diterbitkan dan membaca ketujuh PLC lewat node PLC asli. Tes ini memeriksa setiap bit status, urutan start, trip karena guard, dan pemulihan setelah jaringan putus. Tes ini lulus di Windows dengan Node.js 24.15 dan di Linux (WSL) dengan Node.js 22.22.
-- Untuk daftar sinyal, `npm test` juga membaca angka positif dan negatif 16 dan 32 bit, nilai `REAL`, dan alamat oktal lewat Node-RED, dari simulator S7comm, FINS, MC protocol, Modbus TCP, dan OPC UA. Skala diperiksa dengan kedua jenis kolom, terbalik, dan di luar rentang, begitu juga nilai dengan sinyal validitas yang nyala, mati, dan tidak terbaca. Simulator juga menolak alamat yang menempel pada alamat yang benar, lalu menerimanya. Belum ada daftar yang dibaca dari PLC sungguhan.
+- Untuk daftar sinyal, `npm test` juga membaca angka positif dan negatif 16 dan 32 bit, nilai `REAL`, dan alamat oktal lewat Node-RED, dari simulator S7comm, FINS, MC protocol, Modbus TCP, dan OPC UA. Alarm diperiksa untuk derau, bit yang mati sebentar, sensor putus, koneksi terputus, dan start ulang. Skala diperiksa dengan kedua jenis kolom, terbalik, dan di luar rentang, begitu juga nilai dengan sinyal validitas yang nyala, mati, dan tidak terbaca. Simulator juga menolak alamat yang menempel pada alamat yang benar, lalu menerimanya. Belum ada daftar yang dibaca dari PLC sungguhan.
 - Halaman diperiksa di Chromium pada lebar 1600 px dan 390 px.
 - **CODESYS Control Win V3 x64 3.5.21.0**, 27 Desember 2026, dengan user management aktif: HMI login lewat koneksi terenkripsi sebagai user grup **Watch** dan membaca runtime asli yang menjalankan [contoh 01](https://github.com/Wayan123/multi-plc-agent/tree/main/examples/codesys/01-digital-interlock). Status yang tampil dan kedelapan variabel cocok dengan runtime dalam 14 langkah, termasuk jeda start 3 detik, trip karena guard dan E-stop, serta tidak ada restart saat Start ditahan. Runtime menolak semua penulisan oleh user ini. Kata sandi yang salah, sertifikat PLC yang tidak dikenal, dan HMI yang belum dipercaya masing-masing menampilkan pesannya sendiri. HMI tersambung lagi 6 detik setelah runtime yang dimatikan dihidupkan kembali. Ulangi langkahnya dengan [check-live.mjs](check-live.mjs).
 - Pada uji itu, sertifikat dibuat dan dipercaya sebagai berkas di folder runtime, dan user ditambahkan lewat skrip. Langkah Security Screen di atas mengikuti dokumentasi CODESYS dan belum dijalankan.

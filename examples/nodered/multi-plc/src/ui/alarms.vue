@@ -6,7 +6,7 @@
         <h2>{{ active.length }} active, {{ unacked.length }} to acknowledge</h2>
         <button :disabled="!unacked.length" @click="act('ackAll')">Acknowledge all</button>
       </div>
-      <p v-if="!shown.length" class="hmi-empty">No alarms. Every connected line reports normal conditions.</p>
+      <p v-if="!shown.length" class="hmi-empty">No active or unacknowledged alarms.</p>
       <ul v-else class="al-list">
         <li v-for="a in shown" :key="a.key" :class="{ cleared: a.cleared, unacked: !a.acked }">
           <span class="hmi-prio" :class="'p' + a.prio" :aria-label="'Priority ' + a.prio">{{ a.prio }}</span>
@@ -33,10 +33,10 @@
 
       <section>
         <h3>Events</h3>
-        <label class="al-filter">Line <select v-model="filter"><option value="">All lines</option><option v-for="l in data.lines" :key="l.id" :value="l.id">{{ l.name }}</option></select></label>
+        <label class="al-filter">{{ source }} <select v-model="filter"><option value="">All</option><option v-for="l in data.lines || data.plcs" :key="l.id" :value="l.id">{{ l.name }}</option></select></label>
         <p v-if="!events.length" class="hmi-empty">No events yet.</p>
         <table v-else>
-          <thead><tr><th>Time</th><th>Line</th><th>Event</th></tr></thead>
+          <thead><tr><th>Time</th><th>{{ source }}</th><th>Event</th></tr></thead>
           <tbody><tr v-for="(e, i) in events" :key="e.at + '-' + i"><td>{{ time(e.at) }}</td><td>{{ e.name }}</td><td>{{ e.text }}</td></tr></tbody>
         </table>
       </section>
@@ -50,6 +50,7 @@ export default {
   data () { return { filter: '' } },
   computed: {
     data () { return this.msg && this.msg.payload && this.msg.payload.alarms ? this.msg.payload : null },
+    source () { return this.data.lines ? 'Line' : 'PLC' },
     shown () { return this.data.alarms.filter(a => !a.shelvedUntil) },
     shelved () { return this.data.alarms.filter(a => a.shelvedUntil) },
     active () { return this.shown.filter(a => !a.cleared) },
